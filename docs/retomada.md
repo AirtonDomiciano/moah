@@ -35,7 +35,7 @@ Os capítulos, as dependências e o aceite observável estão em [MOAH-043](../i
 ### Lacunas para fechar o módulo
 
 1. Abrir o laço no domínio `imex`, com calendário desse domínio na configuração, e registrar uma consulta falada de agenda, pendência e checkpoint sem imprimir o conteúdo privado.
-2. Completar o uso real da agenda: `moah conta google conectar` com o cliente já ajustado em `d518735`, uma listagem do dia e a fala correspondente. O teste atual não substitui essa chamada.
+2. Completar o uso real da agenda: escolher a conta Imex no navegador com `moah conta google conectar --dominio imex`, conferir o endereço em `moah conta google estado`, configurar `google.calendarios.imex` e registrar uma listagem do dia com a fala correspondente. O token antigo em `contas/google.json` permanece sem vínculo. O teste automático não substitui essa chamada. Relato da identificação: [2026-11-27-001](../cursror-dev/execucoes/2026-11-27-001-conta-google-imex.md).
 3. Anunciar no JBL um lembrete vencido, uma alteração, um cancelamento e um ciclo “a cada”, com `voz uso` aberto, e guardar só o resultado (`entregue` ou `erro=`), sem o texto do lembrete se ele for privado.
 4. Cobrir com teste a frase de pendências na voz e a consulta `voz pedido --dominio imex`.
 5. Decidir o pedido único de início do dia. Hoje a voz recusa a mistura de pendências, resumo e checkpoint.

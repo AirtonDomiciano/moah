@@ -8,15 +8,22 @@ import path from "node:path";
 import { AppError } from "../../domain/errors.js";
 
 export const CALENDAR_READONLY_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly";
+export const USERINFO_EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email";
+export const GOOGLE_CONNECT_SCOPES = [CALENDAR_READONLY_SCOPE, USERINFO_EMAIL_SCOPE] as const;
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+const USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo";
+
+export const GOOGLE_ACCOUNT_DOMAINS = ["imex", "pessoal"] as const;
+export type GoogleAccountDomain = (typeof GOOGLE_ACCOUNT_DOMAINS)[number];
 
 export interface GoogleTokens {
   refreshToken: string;
   accessToken: string;
   expiresAt: string;
   scope: string;
+  email: string;
 }
 
 export interface OAuthClient {
@@ -24,7 +31,29 @@ export interface OAuthClient {
   clientSecret: string | null;
 }
 
-export function tokenPath(dataDir: string): string {
+export interface DomainAccountStatus {
+  conectada: boolean;
+  email: string | null;
+}
+
+export interface GoogleAccountReport {
+  imex: DomainAccountStatus;
+  pessoal: DomainAccountStatus;
+  legado: { presente: boolean; vinculado: false; escopo: string | null };
+}
+
+export function googleAccountDomain(domain: string): GoogleAccountDomain | null {
+  if (domain === "imex" || domain === "pessoal") {
+    return domain;
+  }
+  return null;
+}
+
+export function tokenPath(dataDir: string, domain: GoogleAccountDomain): string {
+  return path.join(dataDir, "contas", "google", `${domain}.json`);
+}
+
+export function legacyTokenPath(dataDir: string): string {
   return path.join(dataDir, "contas", "google.json");
 }
 
@@ -44,43 +73,49 @@ export function authorizationUrl(input: {
     client_id: input.clientId,
     redirect_uri: input.redirectUri,
     response_type: "code",
-    scope: CALENDAR_READONLY_SCOPE,
+    scope: GOOGLE_CONNECT_SCOPES.join(" "),
     code_challenge: input.challenge,
     code_challenge_method: "S256",
     state: input.state,
     access_type: "offline",
-    prompt: "consent",
+    prompt: "select_account consent",
   });
   return `${AUTH_URL}?${params.toString()}`;
 }
 
-export function readTokens(dataDir: string): GoogleTokens | null {
-  const file = tokenPath(dataDir);
-  if (!fs.existsSync(file)) {
-    return null;
-  }
-  const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<GoogleTokens>;
-  if (!parsed.refreshToken || !parsed.accessToken || !parsed.expiresAt) {
-    return null;
-  }
-  return {
-    refreshToken: parsed.refreshToken,
-    accessToken: parsed.accessToken,
-    expiresAt: parsed.expiresAt,
-    scope: parsed.scope ?? CALENDAR_READONLY_SCOPE,
-  };
+export function readTokens(dataDir: string, domain: GoogleAccountDomain): GoogleTokens | null {
+  return parseDomainTokens(tokenPath(dataDir, domain));
 }
 
-export function writeTokens(dataDir: string, tokens: GoogleTokens): void {
-  const file = tokenPath(dataDir);
+export function writeTokens(dataDir: string, domain: GoogleAccountDomain, tokens: GoogleTokens): void {
+  const email = normalizeEmail(tokens.email);
+  if (!email) {
+    throw new AppError("A conta Google precisa de um endereço verificado antes do vínculo.", "validation");
+  }
+  const file = tokenPath(dataDir, domain);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(tokens, null, 2)}\n`, { mode: 0o600 });
+  fs.writeFileSync(file, `${JSON.stringify({ ...tokens, email }, null, 2)}\n`, { mode: 0o600 });
   fs.chmodSync(file, 0o600);
 }
 
-export function disconnectGoogle(dataDir: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
-  const tokens = readTokens(dataDir);
-  const file = tokenPath(dataDir);
+export function describeGoogleAccounts(dataDir: string): GoogleAccountReport {
+  return {
+    imex: accountStatus(dataDir, "imex"),
+    pessoal: accountStatus(dataDir, "pessoal"),
+    legado: legacyStatus(dataDir),
+  };
+}
+
+export function disconnectGoogle(
+  dataDir: string,
+  domain: GoogleAccountDomain,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  if (domain !== "imex") {
+    return Promise.reject(new AppError("A conexão da conta pessoal ainda não está disponível.", "validation"));
+  }
+  const tokens = readTokens(dataDir, domain);
+  const file = tokenPath(dataDir, domain);
   if (fs.existsSync(file)) {
     fs.rmSync(file);
   }
@@ -99,10 +134,11 @@ export function disconnectGoogle(dataDir: string, fetchImpl: typeof fetch = fetc
 export async function accessToken(
   client: OAuthClient,
   dataDir: string,
+  domain: GoogleAccountDomain,
   fetchImpl: typeof fetch = fetch,
   now: Date = new Date(),
 ): Promise<string> {
-  const tokens = readTokens(dataDir);
+  const tokens = readTokens(dataDir, domain);
   if (!tokens) {
     throw new AppError("A conta Google ainda não está conectada.", "unavailable");
   }
@@ -129,11 +165,12 @@ export async function accessToken(
   if (!payload.access_token) {
     throw new AppError("Não consegui renovar a conexão com a agenda.", "unavailable");
   }
-  writeTokens(dataDir, {
+  writeTokens(dataDir, domain, {
     refreshToken: tokens.refreshToken,
     accessToken: payload.access_token,
     expiresAt: new Date(now.getTime() + (payload.expires_in ?? 3600) * 1000).toISOString(),
     scope: payload.scope ?? tokens.scope,
+    email: tokens.email,
   });
   return payload.access_token;
 }
@@ -141,8 +178,10 @@ export async function accessToken(
 export async function connectGoogle(
   client: OAuthClient,
   dataDir: string,
+  domain: GoogleAccountDomain,
   fetchImpl: typeof fetch = fetch,
-): Promise<void> {
+): Promise<string> {
+  assertImexConnection(domain);
   const { verifier, challenge } = createPkce();
   const state = randomBytes(16).toString("base64url");
   const code = await listenForCode(state, (port) => {
@@ -151,13 +190,12 @@ export async function connectGoogle(
     spawn("xdg-open", [url], { stdio: "ignore", detached: true }).unref();
     return redirectUri;
   });
-  const redirectUri = code.redirectUri;
   const body = new URLSearchParams({
     client_id: client.clientId,
     code: code.code,
     code_verifier: verifier,
     grant_type: "authorization_code",
-    redirect_uri: redirectUri,
+    redirect_uri: code.redirectUri,
   });
   if (client.clientSecret) {
     body.set("client_secret", client.clientSecret);
@@ -176,18 +214,110 @@ export async function connectGoogle(
     expires_in?: number;
     scope?: string;
   };
+  return saveAuthorizedAccount(dataDir, domain, payload, fetchImpl);
+}
+
+export async function saveAuthorizedAccount(
+  dataDir: string,
+  domain: GoogleAccountDomain,
+  payload: {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    scope?: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<string> {
+  assertImexConnection(domain);
   if (!payload.access_token || !payload.refresh_token) {
     throw new AppError("A Google não devolveu o token de renovação. Conecte de novo e aceite o acesso.", "unavailable");
   }
-  if (payload.scope && !payload.scope.split(" ").includes(CALENDAR_READONLY_SCOPE)) {
-    throw new AppError("A conta não concedeu leitura da agenda.", "unavailable");
+  const granted = payload.scope?.split(" ") ?? [...GOOGLE_CONNECT_SCOPES];
+  if (!GOOGLE_CONNECT_SCOPES.every((scope) => granted.includes(scope))) {
+    throw new AppError("A conta não concedeu a leitura da agenda e o endereço.", "unavailable");
   }
-  writeTokens(dataDir, {
+  const email = await fetchAccountEmail(payload.access_token, fetchImpl);
+  writeTokens(dataDir, domain, {
     refreshToken: payload.refresh_token,
     accessToken: payload.access_token,
-    expiresAt: new Date(Date.now() + (payload.expires_in ?? 3600) * 1000).toISOString(),
-    scope: payload.scope ?? CALENDAR_READONLY_SCOPE,
+    expiresAt: new Date(now.getTime() + (payload.expires_in ?? 3600) * 1000).toISOString(),
+    scope: granted.join(" "),
+    email,
   });
+  return email;
+}
+
+export async function fetchAccountEmail(accessTokenValue: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetchImpl(USERINFO_URL, { headers: { authorization: `Bearer ${accessTokenValue}` } });
+  } catch {
+    throw new AppError("Não consegui ler o endereço da conta Google.", "unavailable");
+  }
+  if (!response.ok) {
+    throw new AppError("Não consegui ler o endereço da conta Google.", "unavailable");
+  }
+  const payload = (await response.json()) as { email?: string; verified_email?: boolean };
+  const email = normalizeEmail(payload.email ?? "");
+  if (!email || payload.verified_email === false) {
+    throw new AppError("A Google não confirmou o endereço da conta.", "unavailable");
+  }
+  return email;
+}
+
+function assertImexConnection(domain: GoogleAccountDomain): void {
+  if (domain !== "imex") {
+    throw new AppError("A conexão da conta pessoal ainda não está disponível.", "validation");
+  }
+}
+
+function accountStatus(dataDir: string, domain: GoogleAccountDomain): DomainAccountStatus {
+  const tokens = readTokens(dataDir, domain);
+  return { conectada: Boolean(tokens), email: tokens?.email ?? null };
+}
+
+function legacyStatus(dataDir: string): GoogleAccountReport["legado"] {
+  const file = legacyTokenPath(dataDir);
+  if (!fs.existsSync(file)) {
+    return { presente: false, vinculado: false, escopo: null };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as { scope?: string };
+    return { presente: true, vinculado: false, escopo: typeof parsed.scope === "string" ? parsed.scope : null };
+  } catch {
+    return { presente: true, vinculado: false, escopo: null };
+  }
+}
+
+function parseDomainTokens(file: string): GoogleTokens | null {
+  if (!fs.existsSync(file)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<GoogleTokens>;
+    const email = normalizeEmail(parsed.email ?? "");
+    if (!parsed.refreshToken || !parsed.accessToken || !parsed.expiresAt || !email) {
+      return null;
+    }
+    return {
+      refreshToken: parsed.refreshToken,
+      accessToken: parsed.accessToken,
+      expiresAt: parsed.expiresAt,
+      scope: parsed.scope ?? GOOGLE_CONNECT_SCOPES.join(" "),
+      email,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeEmail(value: string): string | null {
+  const email = value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return null;
+  }
+  return email;
 }
 
 function listenForCode(

@@ -5,7 +5,7 @@ import type { LlmProvider, LlmToolDefinition } from "../domain/llm.js";
 import { voiceAuthority, evaluatePolicy, validateProposal } from "../domain/policy.js";
 import { addCivilDays, civilToday, parseCivilDate } from "../domain/time.js";
 import { listEvents, type CalendarEvent } from "../infrastructure/google/calendar.js";
-import { accessToken, readTokens } from "../infrastructure/google/oauth.js";
+import { accessToken, googleAccountDomain, readTokens } from "../infrastructure/google/oauth.js";
 import type { GoogleConfig } from "../infrastructure/config.js";
 import { civilDayUtcRange } from "./agenda-time.js";
 import { isReminderRequest, parseLocalReminder, parseReminderChange } from "./reminders/index.js";
@@ -108,7 +108,8 @@ export async function answerAgendaQuestion(input: {
   if (!calendarId) {
     return { status: "unavailable", terminal: AGENDA_DOMAIN_SPEECH, speak: AGENDA_DOMAIN_SPEECH, tool: "consultar_agenda" };
   }
-  if (!readTokens(input.context.dataDir)) {
+  const account = googleAccountDomain(input.domain);
+  if (!account || !readTokens(input.context.dataDir, account)) {
     return {
       status: "unavailable",
       terminal: AGENDA_DISCONNECTED_SPEECH,
@@ -128,6 +129,7 @@ export async function answerAgendaQuestion(input: {
     const token = await accessToken(
       { clientId: input.google.clientId, clientSecret: input.google.clientSecret },
       input.context.dataDir,
+      account,
       input.fetchImpl,
       input.context.now(),
     );

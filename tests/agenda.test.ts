@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { answerAgendaQuestion, resolveAgendaDate, speakAgenda } from "../src/application/agenda-voice.js";
 import { civilDayUtcRange } from "../src/application/agenda-time.js";
-import { authorizationUrl, createPkce, writeTokens, readTokens, tokenPath } from "../src/infrastructure/google/oauth.js";
+import {
+  authorizationUrl,
+  createPkce,
+  describeGoogleAccounts,
+  fetchAccountEmail,
+  legacyTokenPath,
+  readTokens,
+  saveAuthorizedAccount,
+  tokenPath,
+  writeTokens,
+  GOOGLE_CONNECT_SCOPES,
+} from "../src/infrastructure/google/oauth.js";
 import { listEvents } from "../src/infrastructure/google/calendar.js";
 import { cliWorkspace } from "./helpers.js";
 
@@ -51,11 +63,12 @@ test("sem conta, com falha e com eventos a voz não inventa", async () => {
       provider: null,
     });
     assert.match(disconnected?.speak ?? "", /não está conectada/);
-    writeTokens(workspace.dataDir, {
+    writeTokens(workspace.dataDir, "pessoal", {
       refreshToken: "r",
       accessToken: "a",
       expiresAt: "2099-01-01T00:00:00.000Z",
-      scope: "https://www.googleapis.com/auth/calendar.events.readonly",
+      scope: GOOGLE_CONNECT_SCOPES.join(" "),
+      email: "pessoa@example.com",
     });
     const failed = await answerAgendaQuestion({
       context,
@@ -97,21 +110,31 @@ test("sem conta, com falha e com eventos a voz não inventa", async () => {
   }
 });
 
-test("o token fica fora do repositório e a desconexão apaga o arquivo", () => {
+test("o token da Imex fica fora do repositório e o arquivo antigo permanece sem vínculo", () => {
   const workspace = cliWorkspace();
   try {
-    writeTokens(workspace.dataDir, {
+    const legacy = legacyTokenPath(workspace.dataDir);
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(legacy, `${JSON.stringify({ refreshToken: "antigo", accessToken: "antigo", expiresAt: "2099-01-01T00:00:00.000Z", scope: "https://www.googleapis.com/auth/calendar.events.readonly" })}\n`);
+    writeTokens(workspace.dataDir, "imex", {
       refreshToken: "segredo",
       accessToken: "segredo",
       expiresAt: "2099-01-01T00:00:00.000Z",
-      scope: "https://www.googleapis.com/auth/calendar.events.readonly",
+      scope: GOOGLE_CONNECT_SCOPES.join(" "),
+      email: "imex@example.com",
     });
-    const file = tokenPath(workspace.dataDir);
-    assert.equal(file.includes(`${workspace.dataDir}/contas/`), true);
+    const file = tokenPath(workspace.dataDir, "imex");
+    assert.equal(file.includes(`${workspace.dataDir}/contas/google/imex.json`), true);
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-    assert.equal(readTokens(workspace.dataDir)?.refreshToken, "segredo");
-    fs.rmSync(file);
-    assert.equal(readTokens(workspace.dataDir), null);
+    assert.equal(readTokens(workspace.dataDir, "imex")?.email, "imex@example.com");
+    assert.equal(readTokens(workspace.dataDir, "pessoal"), null);
+    assert.equal(fs.readFileSync(legacy, "utf8").includes("antigo"), true);
+    const report = describeGoogleAccounts(workspace.dataDir);
+    assert.equal(report.imex.conectada, true);
+    assert.equal(report.imex.email, "imex@example.com");
+    assert.equal(report.pessoal.conectada, false);
+    assert.equal(report.legado.presente, true);
+    assert.equal(report.legado.vinculado, false);
   } finally {
     workspace.cleanup();
   }
@@ -129,7 +152,8 @@ test("a URL de conexão pede só leitura e PKCE", () => {
     }),
   );
   assert.equal(url.origin, "https://accounts.google.com");
-  assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar.events.readonly");
+  assert.equal(url.searchParams.get("scope"), GOOGLE_CONNECT_SCOPES.join(" "));
+  assert.equal(url.searchParams.get("prompt"), "select_account consent");
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.equal(url.searchParams.get("redirect_uri"), "http://127.0.0.1:9");
 });
@@ -155,4 +179,100 @@ test("a lista ignora evento cancelado", async () => {
       ),
   );
   assert.deepEqual(events, [{ title: "1:1", when: "o dia inteiro", allDay: true }]);
+});
+
+test("a consulta Imex usa só o token vinculado a esse domínio", async () => {
+  const workspace = cliWorkspace();
+  const context = {
+    dataDir: workspace.dataDir,
+    timeZone: "America/Sao_Paulo",
+    now: () => new Date("2026-11-25T15:00:00.000Z"),
+  };
+  const google = {
+    clientId: "cliente",
+    clientSecret: null,
+    calendarios: { imex: "primary", pessoal: "primary" },
+  };
+  try {
+    writeTokens(workspace.dataDir, "pessoal", {
+      refreshToken: "refresh-pessoal",
+      accessToken: "token-pessoal",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      scope: GOOGLE_CONNECT_SCOPES.join(" "),
+      email: "pessoa@example.com",
+    });
+    let called = false;
+    const blocked = await answerAgendaQuestion({
+      context,
+      domain: "imex",
+      text: "quais são minhas reuniões hoje",
+      google,
+      provider: null,
+      fetchImpl: async () => {
+        called = true;
+        return new Response("{}", { status: 200 });
+      },
+    });
+    assert.equal(called, false);
+    assert.match(blocked?.speak ?? "", /não está conectada/);
+
+    writeTokens(workspace.dataDir, "imex", {
+      refreshToken: "refresh-imex",
+      accessToken: "token-imex",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      scope: GOOGLE_CONNECT_SCOPES.join(" "),
+      email: "imex@example.com",
+    });
+    let authorization = "";
+    const listed = await answerAgendaQuestion({
+      context,
+      domain: "imex",
+      text: "quais são minhas reuniões hoje",
+      google,
+      provider: null,
+      fetchImpl: async (_url, init) => {
+        authorization = String((init?.headers as { authorization?: string } | undefined)?.authorization ?? "");
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      },
+    });
+    assert.equal(authorization, "Bearer token-imex");
+    assert.equal(listed?.speak, "Hoje: não há reuniões.");
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test("o vínculo da Imex guarda o endereço devolvido pela Google e recusa a conta pessoal", async () => {
+  const workspace = cliWorkspace();
+  try {
+    const legacy = legacyTokenPath(workspace.dataDir);
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(legacy, "{\"refreshToken\":\"antigo\"}\n");
+    await assert.rejects(
+      () => saveAuthorizedAccount(workspace.dataDir, "pessoal", { access_token: "a", refresh_token: "r" }),
+      /pessoal/,
+    );
+    assert.equal(fs.existsSync(tokenPath(workspace.dataDir, "pessoal")), false);
+    const email = await saveAuthorizedAccount(
+      workspace.dataDir,
+      "imex",
+      {
+        access_token: "acesso",
+        refresh_token: "renovacao",
+        expires_in: 10,
+        scope: GOOGLE_CONNECT_SCOPES.join(" "),
+      },
+      async () => new Response(JSON.stringify({ email: "conta.imex@example.com", verified_email: true }), { status: 200 }),
+      new Date("2026-11-27T18:00:00.000Z"),
+    );
+    assert.equal(email, "conta.imex@example.com");
+    assert.equal(readTokens(workspace.dataDir, "imex")?.email, "conta.imex@example.com");
+    assert.equal(fs.readFileSync(legacy, "utf8").includes("antigo"), true);
+    await assert.rejects(
+      () => fetchAccountEmail("acesso", async () => new Response("{}", { status: 403 })),
+      /endereço/,
+    );
+  } finally {
+    workspace.cleanup();
+  }
 });
