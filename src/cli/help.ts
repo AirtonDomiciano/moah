@@ -27,7 +27,7 @@ Comandos:
   moah conta google estado
   moah conta google desconectar --dominio imex
   moah voz pedido --texto <pedido> [--dominio pessoal|imex|aluai]
-  moah voz uso [--microfone jbl|camera]
+  moah voz uso [--dominio pessoal|imex|aluai] [--microfone jbl|camera]
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
   moah voz ouvir --voz espeak|faber|cadu|jeff|edresson|tugao [--microfone jbl|camera]
   moah voz hardware --habilitar sim [--microfone jbl|camera]
@@ -74,7 +74,7 @@ Arquivos:
   Configuração: $MOAH_CONFIG_DIR, ou $XDG_CONFIG_HOME/moah, ou ~/.config/moah
   config.json: { "timezone": "America/Sao_Paulo", "storage": {}, "agenda": {}, "voz": { "sintese": "faber" } }
   voz.sintese escolhe a fala do laço. Omissão usa faber. Se o Piper falhar, o laço fala com espeak.
-  google opcional: clientId, clientSecret e calendarios por domínio. Omissão de calendarios usa primary em pessoal.
+  google opcional: clientId, clientSecret e calendarios por domínio. Sem id, pessoal e imex usam primary da conta daquele domínio.
   Cada domínio tem o próprio token em $MOAH_DATA_DIR/contas/google/<dominio>.json, fora do Git. A consulta usa só o arquivo do domínio pedido.
   moah conta google conectar --dominio imex reutiliza o clientId já configurado, pede leitura da agenda e o endereço da conta, e abre o navegador para escolher a conta.
   O arquivo antigo contas/google.json permanece sem vínculo. A conexão pessoal ainda não está disponível.

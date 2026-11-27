@@ -19,13 +19,16 @@ moah voz validar
 
 ```bash
 npm run moah -- voz uso
+npm run moah -- voz uso --dominio imex
 ```
+
+Sem `--dominio`, o laço continua no domínio `pessoal`. `--dominio imex` usa a conta e o calendário desse domínio. O pedido de texto correspondente é `moah voz pedido --dominio imex --texto "quais são minhas reuniões hoje"`.
 
 O console desse comando mostra uma linha de arranque e, por turno, `estado=`, `pedido=`, `resultado=` e `erro=` quando houver falha. `Ctrl+C` fecha captura, síntese e transcrição. Se uma etapa do laço quebrar, o microfone é liberado, a linha `erro=` aparece e a escuta volta a aguardar. Uma chamada rejeitada não é erro: o estado volta a `aguardando` sem saudação.
 
 Fale o nome, espere “Estou aqui.” e diga um pedido. Exemplos que a CLI já resolve, sem modelo de linguagem:
 
-- “Quais são minhas reuniões hoje?” — lê a agenda Google do domínio do pedido, no fuso configurado. Sem a conta desse domínio, sem calendário do domínio, agenda vazia e falha de conexão têm falas diferentes. `moah conta google estado` mostra o endereço vinculado a `imex`. `moah conta google conectar --dominio imex` reutiliza o cliente OAuth já configurado e abre o navegador para escolher a conta. Os tokens ficam fora do Git, um arquivo por domínio. A conta pessoal ainda não conecta por esse comando.
+- “Quais são minhas reuniões hoje?” e “quais são minhas reuniões amanhã?” — leem a agenda Google do domínio do pedido, no fuso configurado. A lista percorre as páginas da API. Horário e dia inteiro entram na fala. Agenda vazia diz que não há reuniões. Rede, falta de autorização e Calendar API desativada têm falas diferentes. Sem a conta desse domínio, a fala continua a de conta desconectada. `moah conta google estado` mostra o endereço vinculado a `imex`. `moah conta google conectar --dominio imex` reutiliza o cliente OAuth já configurado e abre o navegador para escolher a conta. Os tokens ficam fora do Git, um arquivo por domínio. A conta pessoal ainda não conecta por esse comando. O escopo da agenda continua só leitura.
 - “Que horas são?” — relógio local.
 - “Me lembra de beber água daqui a dois minutos.” — cria o lembrete e avisa que vale só nesta sessão. Sem “daqui a N minutos”, não agenda. “Me lembro de …” sem esse prazo fica em silêncio.
 - “Lembrete de água daqui a 30 segundos.” — lembrete único. “Lembrete de água a cada 30 segundos.” — repete enquanto `voz uso` estiver aberto, um aviso por vez, sem recuperar atrasos. “Cancelar o lembrete de água.” encerra o pendente. Sem prazo, o pedido fica incompleto e não usa a frase de criação indisponível.

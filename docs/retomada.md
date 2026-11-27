@@ -11,7 +11,7 @@ Atualizado em 27/11/2026, horário de São Paulo.
 
 ## Primeiro módulo — rotina com voz
 
-Escopo deste levantamento: assistente de rotina da Imex com voz, agenda Google, lembretes, pendências e checkpoints. Nesta rodada não houve implementação. O laço diário `moah voz uso` encaminha o pedido com `--dominio pessoal` (`scripts/voz/pedido_cli.py`). A CLI aceita `imex` em registro, pendência, checkpoint e `moah voz pedido --dominio imex`. A agenda Google omite calendário da Imex até `google.calendarios.imex` existir na configuração; o padrão é `primary` só em `pessoal`.
+Escopo deste levantamento: assistente de rotina da Imex com voz, agenda Google, lembretes, pendências e checkpoints. O laço `moah voz uso` continua no domínio `pessoal`. `moah voz uso --dominio imex` abre o mesmo laço na conta da Imex. A CLI aceita `imex` em registro, pendência, checkpoint e `moah voz pedido --dominio imex`. Sem `google.calendarios.imex`, a consulta usa `primary` da conta vinculada a esse domínio.
 
 Teste automático e relato no JBL são evidências diferentes. O JBL de 09/11/2026 é o caminho antigo de confirmação por STT. O JBL de 23/11/2026 é o relato do laço acústico em modo teste. Nenhum dos dois fecha horas, lembrete, agenda, pendência ou checkpoint falados.
 
@@ -21,9 +21,9 @@ Teste automático e relato no JBL são evidências diferentes. O JBL de 09/11/20
 | Checkpoint falado (“Onde paramos?”) | implementada, aguardando validação real | `tests/voice-request.test.ts`, domínio `pessoal`, projeto Ledger sintético. [2026-11-25-004](../cursror-dev/execucoes/2026-11-25-004-uso-diario.md) rodou o texto em diretório temporário e declara que isso não é headset | não há |
 | Pendências faladas | parcial | a intenção existe em `src/application/voice-request.ts` (`consultar_pendencias`). Não há teste desse caminho de voz | não há |
 | Lembrete local: criar, alterar, cancelar, recorrência e entrega só se a fala terminar | implementada, aguardando validação real | `tests/voice-request.test.ts`; `scripts/voz/lembrete_sessao.py` nos relatos [008](../cursror-dev/execucoes/2026-11-25-008-lembrete-voz.md), [009](../cursror-dev/execucoes/2026-11-25-009-alterar-lembrete.md) e [010](../cursror-dev/execucoes/2026-11-25-010-lembrete-recorrente.md). O microfone não foi aberto | o 008 deixa a prova de dois minutos para Airton; não há relato posterior |
-| Agenda Google só leitura por voz | implementada, aguardando validação real | `tests/agenda.test.ts` com HTTP simulado. [2026-11-25-011](../cursror-dev/execucoes/2026-11-25-011-agenda-google.md) registra que a API real não foi chamada | não há |
+| Agenda Google só leitura por voz | implementada, aguardando validação real | `tests/agenda.test.ts` com HTTP simulado: hoje, amanhã, horário, dia inteiro, páginas, vazio, rede, autorização e API desativada. A consulta real e o JBL continuam em aberto. [2026-11-27-002](../cursror-dev/execucoes/2026-11-27-002-agenda-imex.md) | não há |
 | Laço falado `moah voz uso` (nome, pedido, resposta) | parcial | turno, buffer, cauda e presença em `scripts/voz/test_*.py` e testes Node de voz. Isso não promove o ONNX | 23/11, modo teste: Airton relatou que o laço funcionou. Uma fala duplicada ficou em [MOAH-040](../ideias.md). Sem tabela de chamadas |
-| Rotina Imex falada (agenda, pendências e checkpoint no mesmo domínio) | planejada | o laço fixa `pessoal`. Pergunta que cita outro domínio é recusada. Pergunta mista de pendência, resumo e checkpoint é recusada | não há |
+| Rotina Imex falada (agenda, pendências e checkpoint no mesmo domínio) | parcial | `moah voz uso --dominio imex` encaminha o pedido a esse domínio. Pendência, checkpoint e o relato no JBL continuam nos capítulos seguintes. Pergunta mista de pendência, resumo e checkpoint é recusada | não há |
 | Início do dia que junta agenda, pendências e checkpoint | planejada | não há um pedido que reúna as três fontes | não há |
 
 A agenda sintética (`moah agenda`, ADR 0011) é outra fonte. Ela tem teste em `tests/rotina.test.ts` e não lê o Google.
@@ -35,7 +35,7 @@ Os capítulos, as dependências e o aceite observável estão em [MOAH-043](../i
 ### Lacunas para fechar o módulo
 
 1. Abrir o laço no domínio `imex`, com calendário desse domínio na configuração, e registrar uma consulta falada de agenda, pendência e checkpoint sem imprimir o conteúdo privado.
-2. Completar o uso real da agenda: escolher a conta Imex no navegador com `moah conta google conectar --dominio imex`, conferir o endereço em `moah conta google estado`, configurar `google.calendarios.imex` e registrar uma listagem do dia com a fala correspondente. O token antigo em `contas/google.json` permanece sem vínculo. O teste automático não substitui essa chamada. Relato da identificação: [2026-11-27-001](../cursror-dev/execucoes/2026-11-27-001-conta-google-imex.md).
+2. Completar o uso real da agenda: escolher a conta Imex no navegador com `moah conta google conectar --dominio imex` e repetir hoje e amanhã na CLI e no JBL. Em 27/11 a CLI respondeu conta desconectada, sem chamar a API. O token antigo em `contas/google.json` permanece sem vínculo. Relatos: [2026-11-27-001](../cursror-dev/execucoes/2026-11-27-001-conta-google-imex.md) e [2026-11-27-002](../cursror-dev/execucoes/2026-11-27-002-agenda-imex.md).
 3. Anunciar no JBL um lembrete vencido, uma alteração, um cancelamento e um ciclo “a cada”, com `voz uso` aberto, e guardar só o resultado (`entregue` ou `erro=`), sem o texto do lembrete se ele for privado.
 4. Cobrir com teste a frase de pendências na voz e a consulta `voz pedido --dominio imex`.
 5. Decidir o pedido único de início do dia. Hoje a voz recusa a mistura de pendências, resumo e checkpoint.

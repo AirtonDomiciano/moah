@@ -85,6 +85,9 @@ test("voz uso recusa flag fora do perfil diário antes de abrir o microfone", ()
     const refused = runCli(["voz", "uso", "--diagnostico", "sim"], workspace.env);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /Opção desconhecida: --diagnostico/);
+    const domain = runCli(["voz", "uso", "--dominio", "empresa"], workspace.env);
+    assert.equal(domain.status, 1);
+    assert.match(domain.stderr, /imex/);
   } finally {
     workspace.cleanup();
   }

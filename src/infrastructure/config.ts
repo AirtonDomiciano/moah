@@ -96,7 +96,7 @@ function defaultVoice(): VoiceConfig {
 }
 
 function defaultGoogle(): GoogleConfig {
-  return { clientId: null, clientSecret: null, calendarios: { pessoal: "primary" } };
+  return { clientId: null, clientSecret: null, calendarios: { pessoal: "primary", imex: "primary" } };
 }
 
 function parseGoogle(value: unknown): GoogleConfig {
@@ -129,7 +129,7 @@ function optionalText(value: unknown, name: string): string | null {
 
 function parseCalendars(value: unknown): Partial<Record<Domain, string>> {
   if (value === undefined) {
-    return { pessoal: "primary" };
+    return { pessoal: "primary", imex: "primary" };
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new AppError("google.calendarios deve ser um objeto.", "validation");
@@ -145,6 +145,8 @@ function parseCalendars(value: unknown): Partial<Record<Domain, string>> {
     }
     calendarios[key] = calendarId.trim();
   }
+  calendarios.pessoal ??= "primary";
+  calendarios.imex ??= "primary";
   return calendarios;
 }
 

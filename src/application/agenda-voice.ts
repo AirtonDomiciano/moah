@@ -1,6 +1,7 @@
 /** Consulta da agenda Google pela voz. A fala sai só do que a API devolveu. */
 
 import type { Domain } from "../domain/constants.js";
+import { AppError } from "../domain/errors.js";
 import type { LlmProvider, LlmToolDefinition } from "../domain/llm.js";
 import { voiceAuthority, evaluatePolicy, validateProposal } from "../domain/policy.js";
 import { addCivilDays, civilToday, parseCivilDate } from "../domain/time.js";
@@ -147,9 +148,8 @@ export async function answerAgendaQuestion(input: {
     const speak = speakAgenda(resolved.label, events);
     return { status: "ok", terminal: speak, speak, tool: "consultar_agenda" };
   } catch (error) {
-    const message = error instanceof Error ? error.message : AGENDA_FAILURE_SPEECH;
-    const speak = message.includes("conectada") || message.includes("autorizou") ? message : AGENDA_FAILURE_SPEECH;
-    return { status: "unavailable", terminal: message, speak, tool: "consultar_agenda" };
+    const message = error instanceof AppError ? error.message : AGENDA_FAILURE_SPEECH;
+    return { status: "unavailable", terminal: message, speak: message, tool: "consultar_agenda" };
   }
 }
 

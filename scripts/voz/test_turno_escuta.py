@@ -395,5 +395,26 @@ def _cenarios_da_cauda() -> None:
     assert audio.size > pedido.size + continuacao.size
 
 
+def _dominio_do_pedido() -> None:
+    import pedido_cli
+
+    chamadas: list[list[str]] = []
+
+    def run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        chamadas.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"terminal":"ok","speak":"ok"}', stderr="")
+
+    original = pedido_cli.subprocess.run
+    pedido_cli.subprocess.run = run
+    try:
+        pedido_cli.consultar_pedido("quais são minhas reuniões hoje", "imex")
+        pedido_cli.consultar_pedido("quais são minhas reuniões hoje")
+    finally:
+        pedido_cli.subprocess.run = original
+    assert chamadas[0][chamadas[0].index("--dominio") + 1] == "imex"
+    assert chamadas[1][chamadas[1].index("--dominio") + 1] == "pessoal"
+
+
 if __name__ == "__main__":
     _self_test()
+    _dominio_do_pedido()

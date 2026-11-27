@@ -10,7 +10,12 @@ from pathlib import Path
 from eventos_voz import console_enxuto, emitir_linha
 
 
-def consultar_pedido(texto: str) -> tuple[str | None, str | None]:
+DOMINIOS = ("pessoal", "imex", "aluai")
+
+
+def consultar_pedido(texto: str, dominio: str = "pessoal") -> tuple[str | None, str | None]:
+    if dominio not in DOMINIOS:
+        return None, f"Domínio inválido: {dominio}."
     repo = Path(__file__).resolve().parents[2]
     cli = repo / "dist" / "src" / "cli" / "main.js"
     if not cli.is_file():
@@ -23,7 +28,7 @@ def consultar_pedido(texto: str) -> tuple[str | None, str | None]:
             "voz",
             "pedido",
             "--dominio",
-            "pessoal",
+            dominio,
             "--texto",
             texto,
         ],

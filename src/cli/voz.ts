@@ -103,8 +103,9 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     return true;
   }
   if (action === "uso") {
-    rejectUnknown(parsed.options, ["microfone"]);
+    rejectUnknown(parsed.options, ["microfone", "dominio"]);
     const microfone = one(parsed.options, "microfone") ?? "jbl";
+    const dominio = voiceDomain(one(parsed.options, "dominio"));
     parsed.options = new Map([
       ["habilitar", ["sim"]],
       ["microfone", [microfone]],
@@ -113,6 +114,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       ["modo-verificador", ["teste"]],
       ["limiar-verificador", ["0.95"]],
       ["diagnostico", ["nao"]],
+      ["dominio", [dominio]],
     ]);
     action = "escutar";
   }
@@ -139,6 +141,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       "depurar",
       "depurar-porta",
       "depurar-aguardar",
+      "dominio",
     ]);
     if (one(parsed.options, "habilitar") !== "sim") {
       throw new AppError("A escuta exige --habilitar sim.", "validation");
@@ -163,6 +166,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     const silencio = resolvePositive(one(parsed.options, "silencio"), "silencio", "0.7");
     const picoFala = resolvePositive(one(parsed.options, "pico-fala"), "pico-fala", "200");
     const arranque = resolveNonNegative(one(parsed.options, "arranque"), "arranque", "1.7");
+    const dominio = voiceDomain(one(parsed.options, "dominio"));
     const devices = await deviceIds(choice);
     const duration = one(parsed.options, "duracao");
     await runVoiceScript(process.env, "escutar.py", [
@@ -202,6 +206,8 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       picoFala,
       "--arranque",
       arranque,
+      "--dominio",
+      dominio,
       "--recursos",
       resourcesOf(dir),
       "--origem",
@@ -370,6 +376,14 @@ async function runFixture(file: string): Promise<unknown> {
     falas: snapshot.spoken,
     consultasAoModelo: snapshot.llmCalls,
   };
+}
+
+function voiceDomain(value: string | null): string {
+  const domain = value ?? "pessoal";
+  if (!isDomain(domain)) {
+    throw new AppError(`Domínio inválido: "${domain}". Use pessoal, imex ou aluai.`, "validation");
+  }
+  return domain;
 }
 
 function microphoneChoice(value: string | null | undefined): "jbl" | "camera" {

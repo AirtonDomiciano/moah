@@ -16,7 +16,8 @@ import {
   writeTokens,
   GOOGLE_CONNECT_SCOPES,
 } from "../src/infrastructure/google/oauth.js";
-import { listEvents } from "../src/infrastructure/google/calendar.js";
+import { agendaApiDisabledSpeech, listEvents } from "../src/infrastructure/google/calendar.js";
+import { loadConfig } from "../src/infrastructure/config.js";
 import { cliWorkspace } from "./helpers.js";
 
 test("hoje e amanhã viram data civil sem inventar evento", () => {
@@ -272,6 +273,122 @@ test("o vínculo da Imex guarda o endereço devolvido pela Google e recusa a con
       () => fetchAccountEmail("acesso", async () => new Response("{}", { status: 403 })),
       /endereço/,
     );
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test("a omissão do calendário Imex usa primary da conta desse domínio", () => {
+  const workspace = cliWorkspace();
+  try {
+    fs.writeFileSync(
+      path.join(workspace.configDir, "config.json"),
+      JSON.stringify({ timezone: "America/Sao_Paulo", google: { calendarios: { pessoal: "primary" } } }),
+    );
+    const config = loadConfig(workspace.configDir);
+    assert.equal(config.google.calendarios.imex, "primary");
+    assert.equal(config.google.calendarios.pessoal, "primary");
+    assert.equal(config.timezone, "America/Sao_Paulo");
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test("a lista percorre as páginas e junta horário com dia inteiro", async () => {
+  const urls: string[] = [];
+  const events = await listEvents(
+    {
+      accessToken: "a",
+      calendarId: "primary",
+      timeMin: "2026-11-25T03:00:00.000Z",
+      timeMax: "2026-11-26T03:00:00.000Z",
+      timeZone: "America/Sao_Paulo",
+    },
+    async (url) => {
+      urls.push(String(url));
+      if (!String(url).includes("pageToken")) {
+        return new Response(
+          JSON.stringify({
+            nextPageToken: "proxima",
+            items: [{ status: "confirmed", summary: "Planejamento", start: { dateTime: "2026-11-25T12:00:00.000Z" } }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          items: [{ status: "confirmed", summary: "Feriado", start: { date: "2026-11-25" } }],
+        }),
+        { status: 200 },
+      );
+    },
+  );
+  assert.equal(urls.length, 2);
+  assert.match(urls[1] ?? "", /pageToken=proxima/);
+  assert.deepEqual(events, [
+    { title: "Planejamento", when: "9:00", allDay: false },
+    { title: "Feriado", when: "o dia inteiro", allDay: true },
+  ]);
+});
+
+test("amanhã, agenda vazia e falhas de consulta ficam distintas", async () => {
+  const workspace = cliWorkspace();
+  const context = {
+    dataDir: workspace.dataDir,
+    timeZone: "America/Sao_Paulo",
+    now: () => new Date("2026-11-25T15:00:00.000Z"),
+  };
+  const google = { clientId: "cliente", clientSecret: null, calendarios: { imex: "primary" } };
+  writeTokens(workspace.dataDir, "imex", {
+    refreshToken: "r",
+    accessToken: "token-imex",
+    expiresAt: "2099-01-01T00:00:00.000Z",
+    scope: GOOGLE_CONNECT_SCOPES.join(" "),
+    email: "imex@example.com",
+  });
+  const ask = async (text: string, fetchImpl: typeof fetch) =>
+    answerAgendaQuestion({ context, domain: "imex", text, google, provider: null, fetchImpl });
+  try {
+    let timeMin = "";
+    const empty = await ask("quais são minhas reuniões amanhã", async (url) => {
+      timeMin = new URL(String(url)).searchParams.get("timeMin") ?? "";
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    });
+    assert.equal(timeMin, "2026-11-26T03:00:00.000Z");
+    assert.equal(empty?.status, "ok");
+    assert.equal(empty?.speak, "Amanhã: não há reuniões.");
+
+    const offline = await ask("quais são minhas reuniões hoje", async () => {
+      throw new Error("rede");
+    });
+    assert.match(offline?.speak ?? "", /Não consegui consultar a agenda/);
+    assert.equal(offline?.speak?.includes("não há reuniões"), false);
+
+    const denied = await ask(
+      "quais são minhas reuniões hoje",
+      async () => new Response(JSON.stringify({ error: { errors: [{ reason: "insufficientPermissions" }] } }), { status: 403 }),
+    );
+    assert.match(denied?.speak ?? "", /não autorizou/);
+    assert.equal(denied?.speak?.includes("não há reuniões"), false);
+
+    const disabled = await ask(
+      "quais são minhas reuniões hoje",
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: "Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=1",
+              errors: [{ reason: "accessNotConfigured" }],
+            },
+          }),
+          { status: 403 },
+        ),
+    );
+    assert.equal(
+      disabled?.speak,
+      agendaApiDisabledSpeech("https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=1"),
+    );
+    assert.equal(disabled?.speak?.includes("não há reuniões"), false);
   } finally {
     workspace.cleanup();
   }

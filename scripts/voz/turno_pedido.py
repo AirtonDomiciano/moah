@@ -125,6 +125,7 @@ def conduzir_pedido(
     voz_dir: Path | None = None,
     salvar_wavs: bool = False,
     imprimir_pipeline: bool = False,
+    dominio: str = "pessoal",
 ) -> None:
     captura: subprocess.Popen[bytes] | None = None
     texto = ""
@@ -222,7 +223,7 @@ def conduzir_pedido(
             pipeline_ponto("execucao_entrada", imprimir=imprimir_pipeline, texto=texto)
             emitir_estado("executando", microfone="liberado", pico=pico, acertos=acertos, texto=texto, score=score)
             t_exec = time.perf_counter()
-            falar, erro_consulta = consultar_pedido(texto)
+            falar, erro_consulta = consultar_pedido(texto, dominio)
             tempos["execucaoMs"] = ms_desde(t_exec)
             if erro_consulta is not None:
                 _aviso(erro_consulta)

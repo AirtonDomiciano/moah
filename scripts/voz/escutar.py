@@ -120,6 +120,7 @@ def main() -> None:
     parser.add_argument("--depurar-porta", type=int, default=5678)
     parser.add_argument("--depurar-aguardar", default="sim")
     parser.add_argument("--provar-eco", action="store_true")
+    parser.add_argument("--dominio", default="pessoal", choices=("pessoal", "imex", "aluai"))
     args = parser.parse_args()
     if args.habilitar != "sim":
         raise SystemExit("A escuta exige --habilitar sim.")
@@ -511,6 +512,7 @@ def main() -> None:
                     voz_dir=pasta_voz,
                     salvar_wavs=salvar_wavs,
                     imprimir_pipeline=imprimir_pipeline,
+                    dominio=args.dominio,
                 )
             except Exception as exc:
                 _liberar_volta(
