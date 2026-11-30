@@ -126,9 +126,15 @@ def conduzir_pedido(
     salvar_wavs: bool = False,
     imprimir_pipeline: bool = False,
     dominio: str = "pessoal",
+    ao_entrar_fase=None,
 ) -> None:
     captura: subprocess.Popen[bytes] | None = None
     texto = ""
+
+    def entrar(nome: str) -> None:
+        if ao_entrar_fase is not None:
+            ao_entrar_fase(nome)
+
     try:
         emitir_estado(
             "saudacao",
@@ -140,6 +146,7 @@ def conduzir_pedido(
             limiar=limiar,
         )
         pipeline_ponto("saudacao_inicio", imprimir=imprimir_pipeline, destino=destino)
+        entrar("saudacao")
         t_saudacao = time.perf_counter()
         erro_saudacao = falar_seguro(destino, "Estou aqui.")
         tempos["saudacaoMs"] = ms_desde(t_saudacao)
@@ -149,6 +156,7 @@ def conduzir_pedido(
             emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, score=score)
             return
         pipeline_ponto("captura_pedido_reaberta", imprimir=imprimir_pipeline, origem="microfone")
+        entrar("captura")
         emitir_estado("ouvindo", microfone="retido", pico=pico, acertos=acertos, score=score)
         captura = abrir()
         t_pedido = time.perf_counter()
@@ -191,10 +199,12 @@ def conduzir_pedido(
         if not tem_pedido:
             if console_enxuto():
                 emitir_linha("resultado", "Não ouvi o pedido.")
+            entrar("resposta")
             falar_etapa(destino, "Não ouvi o pedido.", "falando", tempos, "falaMs", pico, acertos)
             emitir_tempos(tempos)
             emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos)
             return
+        entrar("transcricao")
         emitir_estado("transcrevendo", microfone="liberado", pico=pico, acertos=acertos, score=score)
         pipeline_ponto("stt_entrada", amostras=amostras, imprimir=imprimir_pipeline)
         texto, erro_stt = ouvir_texto(obter_stt, amostras, tempos)
@@ -214,13 +224,16 @@ def conduzir_pedido(
             _aviso(erro_stt)
             if console_enxuto():
                 emitir_linha("resultado", "Não consegui transcrever.")
+            entrar("resposta")
             falar_etapa(destino, "Não consegui transcrever.", "falando", tempos, "falaMs", pico, acertos)
         elif not texto.strip():
             if console_enxuto():
                 emitir_linha("resultado", "Não ouvi o pedido.")
+            entrar("resposta")
             falar_etapa(destino, "Não ouvi o pedido.", "falando", tempos, "falaMs", pico, acertos)
         else:
             pipeline_ponto("execucao_entrada", imprimir=imprimir_pipeline, texto=texto)
+            entrar("execucao")
             emitir_estado("executando", microfone="liberado", pico=pico, acertos=acertos, texto=texto, score=score)
             t_exec = time.perf_counter()
             falar, erro_consulta = consultar_pedido(texto, dominio)
@@ -232,6 +245,7 @@ def conduzir_pedido(
                     if console_enxuto():
                         emitir_linha("resultado", falar)
             if falar:
+                entrar("resposta")
                 falar_etapa(
                     destino,
                     falar,
@@ -246,3 +260,4 @@ def conduzir_pedido(
         emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, texto=texto or None)
     finally:
         fechar_captura(captura)
+        entrar("espera")

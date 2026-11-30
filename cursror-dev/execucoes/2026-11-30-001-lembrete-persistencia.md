@@ -3,7 +3,7 @@
 - Data e fuso: 30/11/2026, America/Sao_Paulo
 - Responsável/ferramenta: Cursor, neste capítulo
 - Prompt: pedido de Airton nesta conversa, recorte de persistência e retomada dos lembretes do MOAH-043
-- Commit do prompt: pendente
+- Commit do prompt: `624b5e1`
 - Execução anterior relacionada: [2026-11-25-010](2026-11-25-010-lembrete-recorrente.md)
 - Estado: concluída no teste automático; o JBL fica para Airton
 - Escopo solicitado: criação, alteração, cancelamento e recorrência sobrevivem ao encerramento e à reabertura, no mesmo domínio. Atraso sem acumular avisos antigos de um recorrente. Sem coordenação de áudio, serviço automático ou integração nova.
@@ -38,8 +38,8 @@ Prova manual no JBL: não executada nesta rodada.
 
 O anúncio audível continua dependendo de `voz uso` aberto no domínio do lembrete. Com o processo parado ou o computador desligado, nada é falado. Airton pode criar um lembrete, encerrar o MOAH, reabrir antes do prazo e ouvir a entrega; repetir alteração, cancelamento e um “a cada” depois do vencimento. O relatório do JBL guarda só `entregue` ou `erro=`, sem o texto se ele for privado.
 
-Coordenação de áudio, serviço permanente e novas integrações ficam fora.
+Coordenação de áudio, serviço permanente e novas integrações ficaram fora deste recorte. A coordenação com o turno está em [2026-11-30-002](2026-11-30-002-lembrete-turno.md).
 
 ## Referência da implementação
 
-Commit pendente. A base local era `5ae429a`.
+`624b5e1` — `fix(lembretes): garante persistencia e retomada apos reinicio`. A base desse commit é `5ae429a`.

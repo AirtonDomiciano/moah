@@ -6,33 +6,93 @@ import json
 import os
 import sqlite3
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from eventos_voz import console_enxuto, emitir_estado, emitir_linha
 from sintese_pipewire import falar_seguro
 
+FASES_TURNO = frozenset({"saudacao", "captura", "transcricao", "execucao", "resposta"})
+
 
 class EsperaLembrete:
     """Consulta a fila no máximo uma vez por segundo, só na espera da ativação."""
 
-    def __init__(self, dominio: str = "pessoal") -> None:
+    def __init__(
+        self,
+        dominio: str = "pessoal",
+        agora=None,
+        relogio=None,
+        banco: Path | None = None,
+    ) -> None:
         self.dominio = dominio
         self.item: dict[str, str] | None = None
         self._ultimo = 0.0
+        self._agora = agora or (lambda: datetime.now(timezone.utc))
+        self._relogio = relogio or time.monotonic
+        self.banco = banco
 
     def consultar(self) -> bool:
-        import time
-
-        agora = time.monotonic()
-        if agora - self._ultimo < 1:
+        instante = self._relogio()
+        if instante - self._ultimo < 1:
             return False
-        self._ultimo = agora
-        achado = proximo_vencido(dominio=self.dominio)
+        self._ultimo = instante
+        achado = proximo_vencido(agora=self._agora(), banco=self.banco, dominio=self.dominio)
         if achado is None:
             return False
         self.item = achado
         return True
+
+
+class CoordenacaoLembrete:
+    """Adia o aviso até a espera da ativação e descarta o snapshot se a fila mudou."""
+
+    def __init__(
+        self,
+        dominio: str = "pessoal",
+        agora=None,
+        relogio=None,
+        banco: Path | None = None,
+    ) -> None:
+        self.espera = EsperaLembrete(dominio, agora, relogio, banco)
+        self.fase = "espera"
+        self._reproduzindo = False
+
+    def entrar(self, fase: str) -> None:
+        if fase != "espera" and fase not in FASES_TURNO:
+            raise ValueError(fase)
+        self.fase = fase
+
+    def consultar(self) -> bool:
+        if self.fase != "espera" or self._reproduzindo:
+            return False
+        return self.espera.consultar()
+
+    def tem_aviso(self) -> bool:
+        return self.espera.item is not None
+
+    def anunciar(self, destino: str, falar=None, registrar=None) -> bool:
+        if self.fase != "espera" or self._reproduzindo:
+            return False
+        previsto = self.espera.item
+        if previsto is None:
+            return False
+        atual = proximo_vencido(
+            agora=self.espera._agora(),
+            banco=self.espera.banco,
+            dominio=self.espera.dominio,
+        )
+        self.espera.item = None
+        if atual is None or not _mesmo_aviso(previsto, atual):
+            return False
+        reproduzir = falar_seguro if falar is None else falar
+        gravar = registrar_resultado if registrar is None else registrar
+        self._reproduzindo = True
+        try:
+            return anunciar_lembrete(destino, atual, reproduzir, gravar)
+        finally:
+            self._reproduzindo = False
 
 
 def frase_lembrete(texto: str) -> str:
@@ -85,8 +145,19 @@ def proximo_vencido(
     if not vencidos:
         return None
     vencidos.sort()
-    _disparo, identificador, texto, recorrente = vencidos[0]
-    return {"id": identificador, "texto": texto, "recorrente": recorrente}
+    disparo, identificador, texto, recorrente = vencidos[0]
+    return {"id": identificador, "texto": texto, "recorrente": recorrente, "fireAt": disparo}
+
+
+def _mesmo_aviso(previsto: dict[str, str] | None, atual: dict[str, str] | None) -> bool:
+    if previsto is None or atual is None:
+        return False
+    return (
+        previsto.get("id") == atual.get("id")
+        and previsto.get("texto") == atual.get("texto")
+        and previsto.get("fireAt") == atual.get("fireAt")
+        and previsto.get("recorrente") == atual.get("recorrente")
+    )
 
 
 def registrar_resultado(identificador: str, entregue: bool, erro: str | None = None, recorrente: bool = False) -> bool:
@@ -152,6 +223,198 @@ def _instante(valor: str) -> datetime | None:
     return instante.astimezone(timezone.utc)
 
 
+def _testar_turno() -> None:
+    from datetime import timedelta
+
+    from sintese_pipewire import VOZ_PADRAO
+
+    assert VOZ_PADRAO == "faber"
+    assert anunciar_lembrete.__defaults__ is not None
+    assert anunciar_lembrete.__defaults__[0] is falar_seguro
+
+    class Relogio:
+        def __init__(self) -> None:
+            self.instante = datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc)
+            self.mono = 10.0
+
+        def agora(self) -> datetime:
+            return self.instante
+
+        def ler(self) -> float:
+            return self.mono
+
+        def pulsar(self, segundos: float = 1) -> None:
+            self.mono += segundos
+            self.instante += timedelta(seconds=segundos)
+
+    def tabela(conexao: sqlite3.Connection) -> None:
+        conexao.execute(
+            """CREATE TABLE jobs (
+                id TEXT PRIMARY KEY, kind TEXT, state TEXT, payload_json TEXT,
+                attempts INTEGER, max_attempts INTEGER, error TEXT, checkpoint_json TEXT,
+                idempotency_key TEXT, created_at TEXT, updated_at TEXT, started_at TEXT, finished_at TEXT
+            )"""
+        )
+
+    def gravar(
+        conexao: sqlite3.Connection,
+        identificador: str,
+        disparo: str,
+        texto: str,
+        dominio: str = "pessoal",
+        recorrente: bool = False,
+        estado: str = "pendente",
+    ) -> None:
+        payload = {"texto": texto, "fireAt": disparo, "domain": dominio, "recorrente": recorrente}
+        if recorrente:
+            payload["intervaloSegundos"] = 30
+        conexao.execute(
+            "INSERT INTO jobs VALUES (?, 'lembrete_local', ?, ?, 0, 8, NULL, NULL, NULL, ?, ?, NULL, NULL)",
+            (identificador, estado, json.dumps(payload), disparo, disparo),
+        )
+
+    def substituir(banco: Path, identificador: str, payload: dict[str, object], estado: str = "pendente") -> None:
+        with sqlite3.connect(banco) as conexao:
+            conexao.execute(
+                "UPDATE jobs SET state = ?, payload_json = ? WHERE id = ?",
+                (estado, json.dumps(payload), identificador),
+            )
+
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as pasta:
+        banco = Path(pasta) / "moah.sqlite"
+        relogio = Relogio()
+        with sqlite3.connect(banco) as conexao:
+            tabela(conexao)
+            gravar(conexao, "job_imex", "2026-11-30T14:50:00.000Z", "reunião", "imex")
+            gravar(conexao, "job_agua", "2026-11-30T14:59:00.000Z", "beber água")
+        pessoal = CoordenacaoLembrete("pessoal", relogio.agora, relogio.ler, banco)
+        imex = CoordenacaoLembrete("imex", relogio.agora, relogio.ler, banco)
+        assert pessoal.consultar() is True
+        assert pessoal.espera.item is not None
+        assert pessoal.espera.item["id"] == "job_agua"
+        assert imex.consultar() is True
+        assert imex.espera.item is not None
+        assert imex.espera.item["texto"] == "reunião"
+
+        falas: list[str] = []
+        registros: list[tuple[str, bool, str | None, bool]] = []
+        eventos: list[tuple[str, str]] = []
+
+        def falar(_destino: str, fala: str) -> str | None:
+            eventos.append(("inicio", fala))
+            falas.append(fala)
+            eventos.append(("fim", fala))
+            return None
+
+        def registrar(identificador: str, entregue: bool, erro: str | None = None, recorrente: bool = False) -> bool:
+            if entregue:
+                assert falas
+                assert eventos[-1] == ("fim", falas[-1])
+            registros.append((identificador, entregue, erro, recorrente))
+            return True
+
+        substituir(banco, "job_agua", {"texto": "beber água", "fireAt": "2026-11-30T14:59:00.000Z", "domain": "pessoal"}, "cancelada")
+        assert pessoal.anunciar("jbl", falar, registrar) is False
+        assert falas == []
+        assert registros == []
+
+        with sqlite3.connect(banco) as conexao:
+            gravar(conexao, "job_novo", "2026-11-30T14:58:00.000Z", "beber água")
+        relogio.pulsar()
+        assert pessoal.consultar() is True
+        substituir(
+            banco,
+            "job_novo",
+            {
+                "texto": "alongar",
+                "fireAt": "2026-11-30T14:58:00.000Z",
+                "domain": "pessoal",
+                "recorrente": False,
+            },
+        )
+        assert pessoal.anunciar("jbl", falar, registrar) is False
+        assert falas == []
+        relogio.pulsar()
+        assert pessoal.consultar() is True
+        assert pessoal.anunciar("jbl", falar, registrar) is True
+        assert falas == ["Está na hora de alongar."]
+        assert registros == [("job_novo", True, None, False)]
+
+        fases = ("saudacao", "captura", "transcricao", "execucao", "resposta")
+        falas.clear()
+        registros.clear()
+        eventos.clear()
+        with sqlite3.connect(banco) as conexao:
+            gravar(conexao, "job_turno", "2026-11-30T14:40:00.000Z", "caminhar")
+        for fase in fases:
+            pessoal.entrar(fase)
+            if fase in ("saudacao", "resposta"):
+                eventos.append(("inicio", fase))
+            relogio.pulsar()
+            assert pessoal.consultar() is False
+            assert pessoal.anunciar("jbl", falar, registrar) is False
+            if fase in ("saudacao", "resposta"):
+                eventos.append(("fim", fase))
+        assert falas == []
+        assert registros == []
+        pessoal.entrar("espera")
+        relogio.pulsar()
+        assert pessoal.consultar() is True
+        assert pessoal.anunciar("jbl", falar, registrar) is True
+        assert falas == ["Está na hora de caminhar."]
+        assert eventos[-2] == ("inicio", "Está na hora de caminhar.")
+        assert eventos[-1] == ("fim", "Está na hora de caminhar.")
+        assert eventos.index(("fim", "resposta")) < eventos.index(("inicio", "Está na hora de caminhar."))
+        assert eventos.index(("fim", "saudacao")) < eventos.index(("inicio", "Está na hora de caminhar."))
+        abertos = 0
+        for tipo, _rotulo in eventos:
+            if tipo == "inicio":
+                abertos += 1
+                assert abertos == 1
+            else:
+                abertos -= 1
+                assert abertos == 0
+        assert registros == [("job_turno", True, None, False)]
+        assert registros[0][1] is True
+
+        falas.clear()
+        registros.clear()
+
+        def mudo(_destino: str, _fala: str) -> str:
+            eventos.append(("inicio", "falha"))
+            eventos.append(("fim", "falha"))
+            return "pw-play caiu"
+
+        with sqlite3.connect(banco) as conexao:
+            gravar(conexao, "job_falha", "2026-11-30T14:30:00.000Z", "ligar")
+        relogio.pulsar()
+        assert pessoal.consultar() is True
+        assert pessoal.anunciar("jbl", mudo, registrar) is False
+        assert falas == []
+        assert registros == [("job_falha", False, "pw-play caiu", False)]
+        assert all(not item[1] for item in registros)
+
+        with sqlite3.connect(banco) as conexao:
+            gravar(
+                conexao,
+                "job_cada",
+                "2026-11-30T14:00:00.000Z",
+                "água",
+                recorrente=True,
+            )
+        relogio.pulsar()
+        falas.clear()
+        registros.clear()
+        assert pessoal.consultar() is True
+        assert pessoal.anunciar("jbl", falar, registrar) is True
+        assert falas == ["Está na hora de água."]
+        assert registros == [("job_cada", True, None, True)]
+        assert pessoal.anunciar("jbl", falar, registrar) is False
+        assert len(falas) == 1
+
+
 def _self_test() -> None:
     assert frase_lembrete("beber água") == "Está na hora de beber água."
     assert frase_lembrete("  ") == "Está na hora de lembrete."
@@ -188,7 +451,12 @@ def _self_test() -> None:
             gravar("job_vence", "pendente", "2026-11-25T17:58:00.000Z", "beber água")
             gravar("job_imex", "pendente", "2026-11-25T17:50:00.000Z", "reunião", "imex")
         achado = proximo_vencido(agora, banco)
-        assert achado == {"id": "job_vence", "texto": "beber água", "recorrente": "nao"}
+        assert achado == {
+            "id": "job_vence",
+            "texto": "beber água",
+            "recorrente": "nao",
+            "fireAt": "2026-11-25T17:58:00.000Z",
+        }
         falas: list[str] = []
         registros: list[tuple[str, bool, str | None]] = []
 
@@ -214,6 +482,7 @@ def _self_test() -> None:
             "id": "job_imex",
             "texto": "reunião",
             "recorrente": "nao",
+            "fireAt": "2026-11-25T17:50:00.000Z",
         }
         with sqlite3.connect(banco) as conexao:
             conexao.execute(
@@ -233,7 +502,12 @@ def _self_test() -> None:
                 ),
             )
         atrasado = proximo_vencido(agora, banco)
-        assert atrasado == {"id": "job_repete", "texto": "água", "recorrente": "sim"}
+        assert atrasado == {
+            "id": "job_repete",
+            "texto": "água",
+            "recorrente": "sim",
+            "fireAt": "2026-11-25T16:00:00.000Z",
+        }
         with sqlite3.connect(banco) as conexao:
             conexao.execute(
                 "UPDATE jobs SET payload_json = ? WHERE id = ?",
@@ -253,7 +527,9 @@ def _self_test() -> None:
             "id": "job_vence",
             "texto": "beber água",
             "recorrente": "nao",
+            "fireAt": "2026-11-25T17:58:00.000Z",
         }
+    _testar_turno()
     print("ok")
 
 

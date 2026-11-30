@@ -23,4 +23,4 @@ O lembrete local já era uma linha `lembrete_local` em `jobs`. A fala dizia que 
 
 ## Consequências
 
-A frase falada descreve a fila e o limite do computador desligado. O JBL ainda não provou o anúncio. Esta ADR não instala serviço, não coordena áudio novo e não cria integração.
+A frase falada descreve a fila e o limite do computador desligado. O JBL ainda não provou o anúncio. Esta ADR não instala serviço e não cria integração. A coordenação do aviso com o turno está na [ADR 0015](0015-lembrete-no-turno.md).

@@ -31,7 +31,7 @@ from eventos_voz import (
     voz_dir,
 )
 from janela_pedido import LimitesPedido
-from lembrete_sessao import EsperaLembrete, anunciar_lembrete
+from lembrete_sessao import CoordenacaoLembrete
 from oww_janela import extrair_cauda_pedido, zerar_detector
 from pcm_pipewire import abrir_captura, amostras_mutas, fechar_captura, ler_quadro
 from presenca_fala import aplicar_presenca, avaliar_presenca
@@ -255,12 +255,13 @@ def main() -> None:
             confirmarAtivacao=modo_confirmacao != "nao",
             modoConfirmacao=modo_confirmacao,
         )
-        espera_lembrete = EsperaLembrete(args.dominio)
+        lembretes = CoordenacaoLembrete(args.dominio)
         while args.duracao <= 0 or time.time() - inicio < args.duracao:
             buffer = None
             try:
                 captura = abrir_captura(args.origem)
                 zerar_detector(detector)
+                lembretes.entrar("espera")
                 t_espera = time.perf_counter()
                 usar_buffer = modo_confirmacao == "acustico"
                 buffer = BufferCircular(PRE_CONFIRMACAO_QUADROS) if usar_buffer else None
@@ -275,7 +276,7 @@ def main() -> None:
                     diagnostico=diagnostico,
                     arranque_s=args.arranque,
                     buffer=buffer,
-                    lembrete=espera_lembrete.consultar,
+                    lembrete=lembretes.consultar,
                 )
                 cauda_pedido = np.zeros(0, dtype=np.int16)
                 espera_ms = ms_desde(t_espera)
@@ -285,9 +286,8 @@ def main() -> None:
                     captura = None
                     if buffer is not None:
                         buffer.descartar()
-                    if espera_lembrete.item is not None:
-                        anunciar_lembrete(args.destino, espera_lembrete.item)
-                        espera_lembrete.item = None
+                    if lembretes.tem_aviso():
+                        lembretes.anunciar(args.destino)
                         continue
                     break
                 if usar_buffer and buffer is not None:
@@ -513,6 +513,7 @@ def main() -> None:
                     salvar_wavs=salvar_wavs,
                     imprimir_pipeline=imprimir_pipeline,
                     dominio=args.dominio,
+                    ao_entrar_fase=lembretes.entrar,
                 )
             except Exception as exc:
                 _liberar_volta(
@@ -523,6 +524,7 @@ def main() -> None:
                     acertos,
                 )
                 captura = None
+                lembretes.entrar("espera")
                 time.sleep(0.4)
         emitir_estado("desligado", microfone="liberado", pico=pico, acertos=acertos)
     finally:
