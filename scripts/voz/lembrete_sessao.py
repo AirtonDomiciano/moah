@@ -16,7 +16,8 @@ from sintese_pipewire import falar_seguro
 class EsperaLembrete:
     """Consulta a fila no máximo uma vez por segundo, só na espera da ativação."""
 
-    def __init__(self) -> None:
+    def __init__(self, dominio: str = "pessoal") -> None:
+        self.dominio = dominio
         self.item: dict[str, str] | None = None
         self._ultimo = 0.0
 
@@ -27,7 +28,7 @@ class EsperaLembrete:
         if agora - self._ultimo < 1:
             return False
         self._ultimo = agora
-        achado = proximo_vencido()
+        achado = proximo_vencido(dominio=self.dominio)
         if achado is None:
             return False
         self.item = achado
@@ -51,7 +52,11 @@ def diretorio_dados() -> Path:
     return Path.home() / ".local" / "share" / "moah"
 
 
-def proximo_vencido(agora: datetime | None = None, banco: Path | None = None) -> dict[str, str] | None:
+def proximo_vencido(
+    agora: datetime | None = None,
+    banco: Path | None = None,
+    dominio: str = "pessoal",
+) -> dict[str, str] | None:
     caminho = banco or (diretorio_dados() / "moah.sqlite")
     if not caminho.is_file():
         return None
@@ -67,6 +72,8 @@ def proximo_vencido(agora: datetime | None = None, banco: Path | None = None) ->
             try:
                 payload = json.loads(bruto)
             except json.JSONDecodeError:
+                continue
+            if str(payload.get("domain") or "") != dominio:
                 continue
             texto = str(payload.get("texto") or "").strip()
             disparo = str(payload.get("fireAt") or "")
@@ -161,16 +168,25 @@ def _self_test() -> None:
                     idempotency_key TEXT, created_at TEXT, updated_at TEXT, started_at TEXT, finished_at TEXT
                 )"""
             )
-            def gravar(identificador: str, estado: str, disparo: str, texto: str) -> None:
+            def gravar(
+                identificador: str,
+                estado: str,
+                disparo: str,
+                texto: str,
+                dominio: str = "pessoal",
+                recorrente: bool = False,
+            ) -> None:
+                payload = {"texto": texto, "fireAt": disparo, "domain": dominio, "recorrente": recorrente}
                 conexao.execute(
                     "INSERT INTO jobs VALUES (?, 'lembrete_local', ?, ?, 0, 8, NULL, NULL, NULL, ?, ?, NULL, NULL)",
-                    (identificador, estado, json.dumps({"texto": texto, "fireAt": disparo}), disparo, disparo),
+                    (identificador, estado, json.dumps(payload), disparo, disparo),
                 )
 
             gravar("job_futuro", "pendente", "2026-11-25T18:05:00.000Z", "depois")
             gravar("job_feito", "concluida", "2026-11-25T17:00:00.000Z", "já falado")
             gravar("job_falha", "falha", "2026-11-25T17:00:00.000Z", "não saiu")
             gravar("job_vence", "pendente", "2026-11-25T17:58:00.000Z", "beber água")
+            gravar("job_imex", "pendente", "2026-11-25T17:50:00.000Z", "reunião", "imex")
         achado = proximo_vencido(agora, banco)
         assert achado == {"id": "job_vence", "texto": "beber água", "recorrente": "nao"}
         falas: list[str] = []
@@ -194,6 +210,50 @@ def _self_test() -> None:
 
         assert anunciar_lembrete("jbl", achado, mudo, registrar) is False
         assert registros == [("job_vence", False, "pw-play caiu")]
+        assert proximo_vencido(agora, banco, "imex") == {
+            "id": "job_imex",
+            "texto": "reunião",
+            "recorrente": "nao",
+        }
+        with sqlite3.connect(banco) as conexao:
+            conexao.execute(
+                "INSERT INTO jobs VALUES (?, 'lembrete_local', 'pendente', ?, 0, 8, NULL, NULL, NULL, ?, ?, NULL, NULL)",
+                (
+                    "job_repete",
+                    json.dumps(
+                        {
+                            "texto": "água",
+                            "fireAt": "2026-11-25T16:00:00.000Z",
+                            "domain": "pessoal",
+                            "recorrente": True,
+                        }
+                    ),
+                    "2026-11-25T16:00:00.000Z",
+                    "2026-11-25T16:00:00.000Z",
+                ),
+            )
+        atrasado = proximo_vencido(agora, banco)
+        assert atrasado == {"id": "job_repete", "texto": "água", "recorrente": "sim"}
+        with sqlite3.connect(banco) as conexao:
+            conexao.execute(
+                "UPDATE jobs SET payload_json = ? WHERE id = ?",
+                (
+                    json.dumps(
+                        {
+                            "texto": "água",
+                            "fireAt": "2026-11-25T18:00:30.000Z",
+                            "domain": "pessoal",
+                            "recorrente": True,
+                        }
+                    ),
+                    "job_repete",
+                ),
+            )
+        assert proximo_vencido(agora, banco) == {
+            "id": "job_vence",
+            "texto": "beber água",
+            "recorrente": "nao",
+        }
     print("ok")
 
 

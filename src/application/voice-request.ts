@@ -8,6 +8,7 @@ import {
   parseLocalReminder,
   parseReminderChange,
   REMINDER_INCOMPLETE_SPEECH,
+  REMINDER_PERSISTED_WARNING,
 } from "./reminders/index.js";
 import { findCheckpoint, listKnownProjects, type WorkLogContext } from "./work-log.js";
 
@@ -324,7 +325,7 @@ function presentReminderChange(execution: {
       : {};
   const confirmation =
     typeof payload.confirmation === "string" ? payload.confirmation : execution.lines[0] ?? "Lembrete alterado.";
-  const warning = typeof payload.warning === "string" ? payload.warning : "Aviso: vale só nesta sessão.";
+  const warning = typeof payload.warning === "string" ? payload.warning : REMINDER_PERSISTED_WARNING;
   return {
     status: "ok",
     terminal: execution.lines.join("\n"),
@@ -340,7 +341,7 @@ function presentReminder(execution: { lines: string[]; modelPayload: unknown }):
       : {};
   const confirmation =
     typeof payload.confirmation === "string" ? payload.confirmation : execution.lines[0] ?? "Lembrete criado.";
-  const warning = typeof payload.warning === "string" ? payload.warning : "Aviso: vale só nesta sessão.";
+  const warning = typeof payload.warning === "string" ? payload.warning : REMINDER_PERSISTED_WARNING;
   return {
     status: "ok",
     terminal: execution.lines.join("\n"),

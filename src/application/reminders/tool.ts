@@ -13,7 +13,7 @@ export const CANCELAR_LEMBRETE_LOCAL = "cancelar_lembrete_local";
 export const LOCAL_REMINDER_TOOL_DEFINITION: LlmToolDefinition = {
   name: CRIAR_LEMBRETE_LOCAL,
   description:
-    "Cria um lembrete avulso local da sessão, com prazo em minutos. Não altera a agenda sincronizada.",
+    "Cria um lembrete local na fila do domínio. O aviso sai com o MOAH aberto e não ocorre com o computador desligado. Não altera a agenda.",
   parameters: {
     type: "object",
     additionalProperties: false,
@@ -80,7 +80,7 @@ export function executeCriarLembreteLocal(
         reminderId: scheduled.reminder.id,
         jobId: scheduled.reminder.jobId,
         fireAt: scheduled.reminder.fireAt,
-        notice: "Lembrete avulso da sessão; não é evento de agenda sincronizada.",
+        notice: "Lembrete local na fila do domínio. O aviso sai com o MOAH aberto. Não é evento de agenda.",
       },
     };
   } catch (error) {

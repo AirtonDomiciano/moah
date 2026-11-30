@@ -18,7 +18,7 @@ export const READ_TOOLS = [
 /** Ferramenta falsa da demonstração. Não entra na lista oferecida ao modelo. */
 export const DEMO_EFFECT_TOOL = "eco_sintetico";
 
-/** Efeito local da sessão: lembrete avulso via fila, sem conector externo. */
+/** Efeito local: lembrete na fila do domínio, sem conector externo. O aviso sai com o MOAH aberto. */
 export const LOCAL_REMINDER_TOOL = "criar_lembrete_local";
 export const ALTER_LOCAL_REMINDER_TOOL = "alterar_lembrete_local";
 export const CANCEL_LOCAL_REMINDER_TOOL = "cancelar_lembrete_local";

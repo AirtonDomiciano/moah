@@ -5,7 +5,12 @@ import path from "node:path";
 import test from "node:test";
 import { LOCAL_REMINDER_TOOL } from "../src/domain/policy.js";
 import { continueRecurringReminder, enqueueJob, listJobsByKind, settlePendingReminder } from "../src/application/jobs.js";
-import { processSessionReminders, REMINDER_INCOMPLETE_SPEECH } from "../src/application/reminders/index.js";
+import {
+  processSessionReminders,
+  REMINDER_INCOMPLETE_SPEECH,
+  REMINDER_PERSISTED_WARNING,
+  REMINDER_RECURRING_WARNING,
+} from "../src/application/reminders/index.js";
 import {
   formatLocalTimeSpeech,
   handleVoiceRequest,
@@ -148,9 +153,9 @@ test("STT me lembro de com prazo em minutos cria lembrete local na fila", () => 
     assert.equal(result.tool, LOCAL_REMINDER_TOOL);
     assert.match(result.terminal, /Lembrete local criado/);
     assert.match(result.terminal, /tomar água/);
-    assert.match(result.terminal, /Aviso: vale só nesta sessão/);
+    assert.ok(result.terminal.includes(REMINDER_PERSISTED_WARNING));
     assert.match(result.speak ?? "", /Lembrete criado: tomar água em 1 minuto/);
-    assert.match(result.speak ?? "", /Aviso: vale só nesta sessão/);
+    assert.ok(result.speak?.includes(REMINDER_PERSISTED_WARNING));
     assert.equal(processSessionReminders.list("pessoal").length, 1);
     assert.equal(processSessionReminders.list("pessoal")[0]?.texto, "tomar água");
     assert.equal(processSessionReminders.list("pessoal")[0]?.minutos, 1);
@@ -243,10 +248,10 @@ test("lembrete recorrente repete uma vez e o prazo antigo não dispara", () => {
     const created = handleVoiceRequest(context, "pessoal", "Lembrete de água a cada 30 segundos.");
     assert.equal(created.status, "ok");
     assert.match(created.speak ?? "", /Lembrete recorrente: água a cada 30 segundos/);
-    assert.match(created.speak ?? "", /enquanto esta sessão estiver aberta/);
+    assert.ok(created.speak?.includes(REMINDER_RECURRING_WARNING));
     const once = handleVoiceRequest(context, "pessoal", "Lembrete de café daqui a 30 segundos.");
     assert.match(once.speak ?? "", /Lembrete criado: café em 30 segundos/);
-    assert.match(once.speak ?? "", /vale só nesta sessão/);
+    assert.ok(once.speak?.includes(REMINDER_PERSISTED_WARNING));
     const jobs = listJobsByKind(workspace.dataDir, "lembrete_local");
     const recurring = jobs.find((job) => job.payload.texto === "água");
     const single = jobs.find((job) => job.payload.texto === "café");
@@ -397,7 +402,7 @@ test("voz pedido na CLI cria lembrete e preserva checkpoint do Ledger", () => {
     assert.equal(reminder.status, 0);
     assert.match(reminder.stdout, /"status": "ok"/);
     assert.match(reminder.stdout, /criar_lembrete_local/);
-    assert.match(reminder.stdout, /Aviso: vale só nesta sessão/);
+    assert.ok(reminder.stdout.includes(REMINDER_PERSISTED_WARNING));
     const none = runCli(
       ["voz", "pedido", "--dominio", "pessoal", "--texto", "Me lembro de tomar água"],
       workspace.env,

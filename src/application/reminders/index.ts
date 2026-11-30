@@ -7,9 +7,13 @@ export {
   type ReminderChange,
 } from "./parse.js";
 export {
+  nextDueLocalReminder,
   rescheduleLocalReminder,
   scheduleLocalReminder,
   REMINDER_JOB_KIND,
+  REMINDER_PERSISTED_WARNING,
+  REMINDER_RECURRING_WARNING,
+  type DueLocalReminder,
   type RescheduleLocalReminderResult,
   type ScheduleLocalReminderResult,
 } from "./schedule.js";

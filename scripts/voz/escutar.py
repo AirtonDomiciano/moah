@@ -255,7 +255,7 @@ def main() -> None:
             confirmarAtivacao=modo_confirmacao != "nao",
             modoConfirmacao=modo_confirmacao,
         )
-        espera_lembrete = EsperaLembrete()
+        espera_lembrete = EsperaLembrete(args.dominio)
         while args.duracao <= 0 or time.time() - inicio < args.duracao:
             buffer = None
             try:

@@ -55,8 +55,14 @@ export function enqueueJob(
 export function claimNext(context: JobContext): JobRow | null {
   return withJobs(context.dataDir, (db) =>
     runInTransaction(db, () => {
+      // lembrete_local permanece pendente até o laço de voz registrar a fala.
+      // O worker do serviço não fala e não pode marcar esse tipo como entregue.
       const row = db
-        .prepare("SELECT id FROM jobs WHERE state = 'pendente' ORDER BY created_at LIMIT 1")
+        .prepare(
+          `SELECT id FROM jobs
+           WHERE state = 'pendente' AND kind != 'lembrete_local'
+           ORDER BY created_at LIMIT 1`,
+        )
         .get() as { id: string } | undefined;
       if (!row) {
         return null;

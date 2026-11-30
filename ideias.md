@@ -1,6 +1,6 @@
 # Ideias e backlog
 
-Atualizado em 27/11/2026. Os módulos 01 a 10 permanecem o roadmap original. O primeiro módulo utilizável está em [MOAH-043](#moah-043--assistente-de-rotina-imex), com cinco capítulos. O prompt 00 entregou a CLI de memória de trabalho. O prompt 11 entrega a conversa de leitura sobre essa memória, com simulador e sem modelo real validado.
+Atualizado em 30/11/2026. Os módulos 01 a 10 permanecem o roadmap original. O primeiro módulo utilizável está em [MOAH-043](#moah-043--assistente-de-rotina-imex), com cinco capítulos. O prompt 00 entregou a CLI de memória de trabalho. O prompt 11 entrega a conversa de leitura sobre essa memória, com simulador e sem modelo real validado.
 
 | ID | Responsabilidade | Prioridade / destino |
 | --- | --- | --- |
@@ -216,8 +216,8 @@ Data: 03/11/2026. Origem: proposta técnica depois da prova de hardware. Respons
 
 - **Objetivo:** criar, alterar, cancelar e repetir um lembrete local, e anunciá-lo só com `voz uso` aberto, na voz Faber já configurada.
 - **Dependências:** ferramentas locais já publicadas em `540e70a` e `74a8182`, laço de [MOAH-036](#moah-036--voz-ativada-pelo-nome-moah) e síntese de [MOAH-041](#moah-041--escolher-a-voz-falada-padrão). Não depende da agenda Google. [MOAH-040](#moah-040--acompanhar-relato-de-fala-duplicada) segue observação: uma fala duplicada nova é registrada e não conta como aceite deste capítulo.
-- **Estado:** implementado, aguardando validação real. `tests/voice-request.test.ts` e `scripts/voz/lembrete_sessao.py` cobrem o relógio fixo. Os relatos [008](cursror-dev/execucoes/2026-11-25-008-lembrete-voz.md), [009](cursror-dev/execucoes/2026-11-25-009-alterar-lembrete.md) e [010](cursror-dev/execucoes/2026-11-25-010-lembrete-recorrente.md) não abriram o microfone.
-- **Aceite observável:** com `voz uso` aberto, um lembrete vencido é anunciado e fica `entregue` só se a reprodução termina. Falha de áudio grava `erro=` e não marca entrega. Alterar muda o mesmo job. Cancelar encerra o pendente. “A cada” avisa uma vez por ciclo e não recupera atrasos. Fechar o laço antes do prazo adia o anúncio. O registro guarda o resultado, sem o texto do lembrete quando ele for privado.
+- **Estado:** implementado, aguardando validação real. A fila sobrevive ao encerramento do processo desde 30/11/2026. `tests/voice-request.test.ts`, `tests/reminder-persist.test.ts` e `scripts/voz/lembrete_sessao.py` cobrem o relógio fixo. Os relatos [008](cursror-dev/execucoes/2026-11-25-008-lembrete-voz.md), [009](cursror-dev/execucoes/2026-11-25-009-alterar-lembrete.md), [010](cursror-dev/execucoes/2026-11-25-010-lembrete-recorrente.md) e [2026-11-30-001](cursror-dev/execucoes/2026-11-30-001-lembrete-persistencia.md) não abriram o microfone. Coordenação de áudio, serviço automático e novas integrações ficam fora deste recorte.
+- **Aceite observável:** com `voz uso` aberto, um lembrete vencido é anunciado e fica `entregue` só se a reprodução termina. Falha de áudio grava `erro=` e não marca entrega. Alterar muda o mesmo job. Cancelar encerra o pendente. “A cada” avisa uma vez por ciclo e não recupera atrasos. Fechar o laço antes do prazo adia o anúncio. Criar, alterar, cancelar e a recorrência permanecem na fila depois de encerrar o processo, no mesmo domínio. Reabrir antes do prazo entrega no horário. Reabrir depois anuncia o vencido uma vez. O computador desligado não fala. O registro guarda o resultado, sem o texto do lembrete quando ele for privado.
 
 ### Capítulo 3 — Pendências e checkpoints pela voz
 

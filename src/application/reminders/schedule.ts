@@ -12,6 +12,14 @@ import { processSessionReminders, type SessionReminder, type SessionReminderStor
 
 export const REMINDER_JOB_KIND = "lembrete_local";
 
+/** Fala comprovada: a fila sobrevive ao processo; o áudio só sai com o MOAH aberto. */
+export const REMINDER_PERSISTED_WARNING =
+  "Aviso: fica gravado e é falado com o MOAH aberto. Com o computador desligado, não há aviso.";
+
+/** Fala comprovada: um aviso por ciclo, sem repetir intervalos que passaram com o processo parado. */
+export const REMINDER_RECURRING_WARNING =
+  "Aviso: repete com o MOAH aberto, um aviso por vez, sem recuperar atraso. Com o computador desligado, não há aviso.";
+
 export interface ScheduleLocalReminderInput {
   domain: Domain;
   texto: string;
@@ -52,7 +60,6 @@ export function scheduleLocalReminder(
       minutos: segundos % 60 === 0 ? segundos / 60 : null,
       segundos,
       fireAt,
-      session: true,
       recorrente,
       ...(recorrente ? { intervaloSegundos: segundos } : {}),
     },
@@ -72,9 +79,7 @@ export function scheduleLocalReminder(
   const confirmation = recorrente
     ? `Lembrete recorrente: ${texto} a cada ${prazo}.`
     : `Lembrete criado: ${texto} em ${prazo}.`;
-  const warning = recorrente
-    ? "Aviso: repete só enquanto esta sessão estiver aberta."
-    : "Aviso: vale só nesta sessão.";
+  const warning = recorrente ? REMINDER_RECURRING_WARNING : REMINDER_PERSISTED_WARNING;
   return {
     reminder,
     confirmation,
@@ -219,9 +224,7 @@ export function rescheduleLocalReminder(
   const confirmation = recorrente
     ? `Lembrete alterado: ${texto} a cada ${prazo}.`
     : `Lembrete alterado: ${texto} em ${prazo}.`;
-  const warning = recorrente
-    ? "Aviso: repete só enquanto esta sessão estiver aberta."
-    : "Aviso: vale só nesta sessão.";
+  const warning = recorrente ? REMINDER_RECURRING_WARNING : REMINDER_PERSISTED_WARNING;
   return {
     kind: "updated",
     jobId: current.id,
@@ -241,6 +244,43 @@ export function normalizeReminderText(value: string): string {
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export interface DueLocalReminder {
+  id: string;
+  domain: Domain;
+  texto: string;
+  fireAt: string;
+  recorrente: boolean;
+}
+
+/**
+ * Próximo lembrete vencido do domínio. Uma linha da fila, a de disparo mais antigo.
+ * Não fabrica ocorrências intermediárias de um recorrente.
+ */
+export function nextDueLocalReminder(dataDir: string, domain: Domain, now: Date): DueLocalReminder | null {
+  const due = listJobsByKind(dataDir, REMINDER_JOB_KIND)
+    .filter((job) => job.state === "pendente" && String(job.payload.domain ?? "") === domain)
+    .flatMap((job) => {
+      const fireAt = String(job.payload.fireAt ?? "");
+      const prazo = Date.parse(fireAt);
+      if (!Number.isFinite(prazo) || prazo > now.getTime()) {
+        return [];
+      }
+      return [{ job, fireAt, prazo }];
+    })
+    .sort((left, right) => left.prazo - right.prazo || left.job.id.localeCompare(right.job.id));
+  const current = due[0];
+  if (!current) {
+    return null;
+  }
+  return {
+    id: current.job.id,
+    domain,
+    texto: String(current.job.payload.texto ?? ""),
+    fireAt: current.fireAt,
+    recorrente: current.job.payload.recorrente === true,
+  };
 }
 
 function reminderMatches(job: JobRow, consulta: string): boolean {
