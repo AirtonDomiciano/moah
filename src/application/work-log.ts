@@ -5,6 +5,7 @@ import type {
   CheckpointQuery,
   DailySummary,
   DayQuery,
+  Domain,
   NormalizedRecord,
   WorkRecord,
 } from "../domain/types.js";
@@ -43,8 +44,8 @@ export function findCheckpoint(context: WorkLogContext, query: CheckpointQuery):
   return withDatabase(context.dataDir, (db) => repo.latestCheckpoint(db, query));
 }
 
-export function listKnownProjects(context: WorkLogContext): string[] {
-  return withDatabase(context.dataDir, (db) => repo.listKnownProjects(db));
+export function listKnownProjects(context: WorkLogContext, domain: Domain): string[] {
+  return withDatabase(context.dataDir, (db) => repo.listKnownProjects(db, domain));
 }
 
 export function summarizeDay(context: WorkLogContext, query: DayQuery): DailySummary {

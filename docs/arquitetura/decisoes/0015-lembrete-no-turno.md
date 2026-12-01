@@ -1,7 +1,7 @@
 # ADR 0015 — Lembrete coordenado com o turno de voz
 
 - Data: 30/11/2026
-- Estado: aceita no teste automático; anúncio no JBL em aberto
+- Estado: aceita no teste automático. No JBL, Airton relatou em 30/11/2026 que o lembrete esperou a resposta terminar e foi anunciado. Cancelamento e retomada depois do reinício continuam sem relato manual.
 - Origem: pedido de Airton para coordenar o lembrete com o turno de voz, no recorte do MOAH-043
 - Relacionada: [ADR 0014](0014-lembrete-persistente.md)
 
@@ -25,4 +25,4 @@ O aviso do lembrete local já saía na espera da ativação, com o microfone fec
 
 ## Consequências
 
-O JBL ainda precisa ouvir um vencimento durante uma interação e outro depois de reabrir o MOAH. A ADR 0014 permanece a regra da fila e do atraso.
+Em 30/11/2026 Airton relatou que, no JBL, o lembrete esperou a resposta terminar e foi anunciado em seguida. Esse relato cobre a espera do turno. Não cobre cancelamento, alteração nem a reabertura depois que o processo para. Esses casos continuam só no teste automático. A ADR 0014 permanece a regra da fila e do atraso.

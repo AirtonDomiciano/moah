@@ -5,7 +5,7 @@
 - Prompt: pedido de Airton nesta conversa, recorte de coordenação do lembrete com o turno de voz do MOAH-043
 - Commit do prompt: ainda sem commit deste capítulo
 - Execução anterior relacionada: [2026-11-30-001](2026-11-30-001-lembrete-persistencia.md), publicada em `624b5e1`
-- Estado: concluída no teste automático; o JBL fica para Airton
+- Estado: concluída no teste automático. No JBL, Airton relatou a espera da resposta. Cancelamento e retomada seguem sem relato manual.
 - Escopo solicitado: aviso vencido durante captura, transcrição, execução ou resposta espera o turno. Saudação, resposta e lembrete não se sobrepõem. A entrega só entra depois que a reprodução termina. Falha de reprodução não conta como entrega. Alteração ou cancelamento antes do anúncio descarta a frase antiga. A recorrência continua sem recuperar ciclos perdidos. Domínio e voz Faber permanecem. Sem serviço automático e sem integração nova.
 
 ## Ambiente sanitizado
@@ -28,11 +28,11 @@ Teste automático, sem JBL:
 - `npm test` passou: 108 testes, 0 falhas. O teste novo é `tests/reminder-turn.test.ts`, que executa `scripts/voz/lembrete_sessao.py` no Python do runtime de voz.
 - O autoteste imprimiu `ok`. Não abriu microfone nem alto-falante.
 
-Prova manual no JBL: não executada nesta rodada.
+Prova manual no JBL, relatada por Airton em 30/11/2026: o lembrete aguardou a resposta terminar e foi anunciado corretamente. O relato não inclui cancelamento, alteração nem retomada depois de reiniciar. Esses três continuam sem evidência manual.
 
 ## Roteiro para o JBL
 
-Ainda sem relato de Airton. O domínio do `voz uso` tem de ser o domínio do lembrete. Sem `--dominio`, é `pessoal`. A voz do laço já é a Faber.
+O domínio do `voz uso` tem de ser o domínio do lembrete. Airton já relatou a espera da resposta. O restante deste roteiro continua sem relato. Sem `--dominio`, é `pessoal`. A voz do laço já é a Faber.
 
 Durante uma interação:
 
@@ -54,4 +54,4 @@ Com o processo parado ou o computador desligado, nada é falado. Serviço perman
 
 ## Referência da implementação
 
-Ainda sem commit deste capítulo. A base é `624b5e1`.
+Publicada em `c411dea`. A base era `624b5e1`.

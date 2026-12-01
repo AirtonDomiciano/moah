@@ -18,7 +18,8 @@ Decisões de desenvolvimento do MOAH ficam nesta pasta; ideias e preferências c
 | [0012](0012-importacao-de-reuniao.md) | Importação de transcrição em texto | Aceita para fixture; análise real pendente |
 | [0013](0013-voz-por-nome.md) | Ativação por nome e painel de voz | Fixture testada; headset medido; nome falado pendente |
 | [0014](0014-lembrete-persistente.md) | Lembrete local na fila, com retomada sem acumular atraso | Aceita no teste automático; JBL em aberto |
-| [0015](0015-lembrete-no-turno.md) | Lembrete só depois do turno, com nova leitura da fila | Aceita no teste automático; JBL em aberto |
+| [0015](0015-lembrete-no-turno.md) | Lembrete só depois do turno, com nova leitura da fila | Aceita no teste automático; JBL ouviu a espera da resposta; cancelamento e retomada sem relato |
+| [0016](0016-consulta-falada-de-rotina.md) | Voz lê pendências e checkpoint no domínio da sessão | Aceita no teste automático; JBL da consulta em aberto |
 
 ## Processo
 

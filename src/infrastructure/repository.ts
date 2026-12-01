@@ -168,15 +168,15 @@ export function latestCheckpoint(db: DatabaseSync, query: CheckpointQuery): Work
   return records[0] ?? null;
 }
 
-export function listKnownProjects(db: DatabaseSync): string[] {
+export function listKnownProjects(db: DatabaseSync, domain: string): string[] {
   const rows = db
     .prepare(
       `SELECT DISTINCT project AS project
        FROM records
-       WHERE project IS NOT NULL AND trim(project) != ''
+       WHERE domain = ? AND project IS NOT NULL AND trim(project) != ''
        ORDER BY project ASC`,
     )
-    .all();
+    .all(domain);
   const projects: string[] = [];
   for (const value of rows) {
     const row = asRow(value);

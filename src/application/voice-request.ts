@@ -10,7 +10,7 @@ import {
   REMINDER_INCOMPLETE_SPEECH,
   REMINDER_PERSISTED_WARNING,
 } from "./reminders/index.js";
-import { findCheckpoint, listKnownProjects, type WorkLogContext } from "./work-log.js";
+import { findCheckpoint, listKnownProjects, listPending, type WorkLogContext } from "./work-log.js";
 
 export const VOICE_UNAVAILABLE_SPEECH = "Essa capacidade ainda está indisponível.";
 export const VOICE_COMMAND_UNAVAILABLE_SPEECH = "Esse comando ainda não está disponível.";
@@ -66,7 +66,7 @@ export function handleVoiceRequest(
     const titulo = titleProject(normalizeWords(intent.candidate));
     const terminal =
       `Projeto ambíguo para «${titulo}». Confirme qual consultar: ${intent.options.join(", ")}.`;
-    return { status: "ambiguous", terminal, speak: null, tool: null };
+    return { status: "ambiguous", terminal, speak: terminal, tool: null };
   }
   if (intent.kind === "unavailable") {
     return {
@@ -101,6 +101,9 @@ export function handleVoiceRequest(
   }
   if (intent.tool === "consultar_checkpoint") {
     return presentCheckpoint(context, domain, intent.args, execution.lines);
+  }
+  if (intent.tool === "consultar_pendencias") {
+    return presentPending(context, domain, intent.args, execution.lines);
   }
   if (intent.tool === LOCAL_REMINDER_TOOL) {
     return presentReminder(execution);
@@ -182,10 +185,10 @@ export function resolveVoiceIntent(context: WorkLogContext, domain: Domain, text
     };
   }
   if (PENDING_INTENT.test(text)) {
-    return { kind: "tool", tool: "consultar_pendencias", args: {} };
+    return resolveNamedQuery(context, domain, "consultar_pendencias", extractPendingProject(text));
   }
   if (CHECKPOINT_INTENT.test(text)) {
-    return resolveCheckpointIntent(context, text);
+    return resolveNamedQuery(context, domain, "consultar_checkpoint", extractCheckpointProject(text));
   }
   if (SUMMARY_INTENT.test(text)) {
     const date = DATE_INTENT.exec(text)?.[1];
@@ -229,39 +232,35 @@ function clockSpeech(text: string, now: Date, timeZone: string): string | null {
   return formatLocalTimeSpeech(now, timeZone);
 }
 
-function resolveCheckpointIntent(context: WorkLogContext, text: string): VoiceIntent {
-  const projectRaw = extractProjectAfterOndeParamos(text);
+function resolveNamedQuery(
+  context: WorkLogContext,
+  domain: Domain,
+  tool: "consultar_pendencias" | "consultar_checkpoint",
+  projectRaw: string | null,
+): VoiceIntent {
   if (projectRaw === null) {
-    return { kind: "tool", tool: "consultar_checkpoint", args: {} };
+    return { kind: "tool", tool, args: {} };
   }
-  const known = listKnownProjects(context);
+  const known = listKnownProjects(context, domain);
   const candidate = normalizeWords(projectRaw);
   if (known.length === 0) {
-    return {
-      kind: "tool",
-      tool: "consultar_checkpoint",
-      args: { projeto: titleProject(candidate) },
-    };
+    return { kind: "tool", tool, args: { projeto: titleProject(candidate) } };
   }
   const exact = known.filter((project) => normalizeWords(project) === candidate);
   if (exact.length === 1) {
-    return { kind: "tool", tool: "consultar_checkpoint", args: { projeto: exact[0] } };
+    return { kind: "tool", tool, args: { projeto: exact[0] } };
   }
   if (exact.length > 1) {
     return { kind: "ambiguous", candidate: projectRaw, options: exact };
   }
   const prefixes = known.filter((project) => normalizeWords(project).startsWith(candidate));
   if (prefixes.length === 1) {
-    return { kind: "tool", tool: "consultar_checkpoint", args: { projeto: prefixes[0] } };
+    return { kind: "tool", tool, args: { projeto: prefixes[0] } };
   }
   if (prefixes.length > 1) {
     return { kind: "ambiguous", candidate: projectRaw, options: prefixes };
   }
-  return {
-    kind: "tool",
-    tool: "consultar_checkpoint",
-    args: { projeto: titleProject(candidate) },
-  };
+  return { kind: "tool", tool, args: { projeto: titleProject(candidate) } };
 }
 
 function presentCheckpoint(
@@ -274,10 +273,11 @@ function presentCheckpoint(
   const checkpoint = findCheckpoint(context, { domain, project });
   if (!checkpoint) {
     const where = project ? `${domain}/${project}` : domain;
+    const terminal = `Nenhum checkpoint para ${where}.`;
     return {
       status: "ok",
-      terminal: `Nenhum checkpoint para ${where}.`,
-      speak: null,
+      terminal,
+      speak: terminal,
       tool: "consultar_checkpoint",
     };
   }
@@ -286,8 +286,38 @@ function presentCheckpoint(
   return {
     status: "ok",
     terminal: terminal || fallbackLines.join("\n"),
-    speak: `${checkpoint.text} Próximo passo: ${next}`,
+    speak: `${spokenSentence(checkpoint.text)} Próximo passo: ${spokenSentence(next)}`,
     tool: "consultar_checkpoint",
+  };
+}
+
+function spokenSentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+function presentPending(
+  context: WorkLogContext,
+  domain: Domain,
+  args: Record<string, unknown>,
+  fallbackLines: string[],
+): VoiceRequestResult {
+  const project = typeof args.projeto === "string" ? args.projeto : null;
+  const actions = listPending(context, { domain, project, status: "pendente" });
+  const terminal = fallbackLines.join("\n");
+  if (actions.length === 0) {
+    const speak = project ? `Não há pendências em ${project}.` : "Não há pendências.";
+    return { status: "ok", terminal, speak, tool: "consultar_pendencias" };
+  }
+  const shown = actions.slice(0, 20);
+  const frases = shown.map((item) => item.action.description.trim()).filter(Boolean);
+  const prefix = project ? `Pendências de ${project}` : "Pendências";
+  const extra = actions.length > shown.length ? " Há mais pendências do que consigo falar agora." : "";
+  return {
+    status: "ok",
+    terminal,
+    speak: `${prefix}: ${frases.map(spokenSentence).join(" ")}${extra}`,
+    tool: "consultar_pendencias",
   };
 }
 
@@ -352,11 +382,36 @@ function presentReminder(execution: { lines: string[]; modelPayload: unknown }):
 
 export { extractMinutesDelay, isReminderRequest, parseLocalReminder } from "./reminders/index.js";
 
-function extractProjectAfterOndeParamos(text: string): string | null {
+function extractPendingProject(text: string): string | null {
   const normalized = normalizeWords(text);
-  const match = ONDE_PARAMOS_NO.exec(normalized);
-  const project = match?.[1]?.trim();
-  return project || null;
+  const explicit = /\bPENDENCIAS\b.*\bPROJETO\s+(.+)$/.exec(normalized);
+  if (explicit?.[1]) {
+    return projectName(explicit[1]);
+  }
+  const loose = /\bPENDENCIAS\b(?:\s+[A-Z0-9]+){0,6}\s+(?:NO|NA|DO|DA|DE)\s+(.+)$/.exec(normalized);
+  return projectName(loose?.[1] ?? null);
+}
+
+function extractCheckpointProject(text: string): string | null {
+  const normalized = normalizeWords(text);
+  const explicit = /\bPROJETO\s+(.+)$/.exec(normalized);
+  if (explicit?.[1]) {
+    return projectName(explicit[1]);
+  }
+  const onde = ONDE_PARAMOS_NO.exec(normalized);
+  if (onde?.[1]) {
+    return projectName(onde[1]);
+  }
+  const loose = /\bCHECKPOINT\b(?:\s+[A-Z0-9]+){0,4}\s+(?:NO|NA|DO|DA|DE)\s+(.+)$/.exec(normalized);
+  return projectName(loose?.[1] ?? null);
+}
+
+function projectName(raw: string | null): string | null {
+  const cleaned = raw?.replace(/^PROJETO\s+/, "").trim() ?? "";
+  if (!cleaned || /^(PESSOAL|IMEX|ALUAI)$/.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
 }
 
 function normalizeWords(text: string): string {

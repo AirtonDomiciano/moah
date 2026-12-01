@@ -41,7 +41,8 @@ Esta pasta preserva relatórios sanitizados de execução. Preparar um prompt n�
 | [2026-11-27-001-conta-google-imex](2026-11-27-001-conta-google-imex.md) | capítulo de identificação da conta Imex | Vínculo do endereço ao domínio imex; token antigo preservado |
 | [2026-11-27-002-agenda-imex](2026-11-27-002-agenda-imex.md) | consulta da agenda Imex | Texto e voz no domínio imex; validação real pendente |
 | [2026-11-30-001-lembrete-persistencia](2026-11-30-001-lembrete-persistencia.md) | retomada dos lembretes do MOAH-043 | Fila sobrevive ao processo; atraso sem acumular ciclos; publicada em `624b5e1`; JBL em aberto |
-| [2026-11-30-002-lembrete-turno](2026-11-30-002-lembrete-turno.md) | coordenação do lembrete com o turno de voz | Aviso espera o turno; entrega depois da reprodução; JBL em aberto |
+| [2026-11-30-002-lembrete-turno](2026-11-30-002-lembrete-turno.md) | coordenação do lembrete com o turno de voz | Aviso espera o turno; publicada em `c411dea`; JBL ouviu a espera da resposta; cancelamento e retomada sem relato |
+| [2026-11-30-003-pendencias-checkpoint-voz](2026-11-30-003-pendencias-checkpoint-voz.md) | capítulo 3 do MOAH-043 | Voz lê pendências e checkpoint no domínio imex; JBL em aberto |
 
 Para cada execução, criar YYYY-MM-DD-NNN-prompt-ID.md usando MODELO.md. Incluir prompt/versão e commit de origem, escopo, ambiente, resultado e comandos realmente executados. Repetições recebem relatório novo vinculado ao anterior.
 

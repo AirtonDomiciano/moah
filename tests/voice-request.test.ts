@@ -422,3 +422,225 @@ test("voz pedido na CLI cria lembrete e preserva checkpoint do Ledger", () => {
     workspace.cleanup();
   }
 });
+
+test("voz no domínio imex fala pendências e checkpoint sintéticos sem escrever", () => {
+  const workspace = cliWorkspace();
+  const context = {
+    dataDir: workspace.dataDir,
+    timeZone: "America/Sao_Paulo",
+    now: () => new Date("2026-11-30T15:00:00.000Z"),
+  };
+  try {
+    assert.equal(
+      runCli(
+        [
+          "registrar",
+          "atividade",
+          "--dominio",
+          "imex",
+          "--projeto",
+          "financeiro",
+          "--quando",
+          "2026-11-30T09:00",
+          "--texto",
+          "Atividade sintética do financeiro",
+          "--acao",
+          "Mapear o fluxo sintético",
+        ],
+        workspace.env,
+      ).status,
+      0,
+    );
+    assert.equal(
+      runCli(
+        [
+          "registrar",
+          "atividade",
+          "--dominio",
+          "imex",
+          "--projeto",
+          "review",
+          "--quando",
+          "2026-11-30T10:00",
+          "--texto",
+          "Atividade sintética do review",
+          "--acao",
+          "Revisar o contrato sintético",
+        ],
+        workspace.env,
+      ).status,
+      0,
+    );
+    assert.equal(
+      runCli(
+        [
+          "checkpoint",
+          "--dominio",
+          "imex",
+          "--projeto",
+          "review",
+          "--quando",
+          "2026-11-30T12:00",
+          "--resumo",
+          "Checkpoint sintético do review",
+          "--proximo",
+          "seguir o teste",
+        ],
+        workspace.env,
+      ).status,
+      0,
+    );
+    assert.equal(
+      runCli(
+        [
+          "checkpoint",
+          "--dominio",
+          "imex",
+          "--projeto",
+          "Ledger Norte",
+          "--quando",
+          "2026-11-30T08:00",
+          "--resumo",
+          "Parada norte sintética",
+          "--proximo",
+          "continuar o norte",
+        ],
+        workspace.env,
+      ).status,
+      0,
+    );
+    assert.equal(
+      runCli(
+        [
+          "checkpoint",
+          "--dominio",
+          "imex",
+          "--projeto",
+          "Ledger Sul",
+          "--quando",
+          "2026-11-30T08:30",
+          "--resumo",
+          "Parada sul sintética",
+          "--proximo",
+          "continuar o sul",
+        ],
+        workspace.env,
+      ).status,
+      0,
+    );
+    assert.equal(
+      runCli(
+        [
+          "registrar",
+          "atividade",
+          "--dominio",
+          "pessoal",
+          "--projeto",
+          "financeiro",
+          "--quando",
+          "2026-11-30T09:30",
+          "--texto",
+          "Atividade pessoal sintética",
+          "--acao",
+          "Pendência pessoal sintética",
+        ],
+        workspace.env,
+      ).status,
+      0,
+    );
+    assert.equal(
+      runCli(
+        [
+          "checkpoint",
+          "--dominio",
+          "pessoal",
+          "--projeto",
+          "Ledger Pessoal",
+          "--quando",
+          "2026-11-30T13:00",
+          "--resumo",
+          "Checkpoint pessoal sintético",
+          "--proximo",
+          "ficar no pessoal",
+        ],
+        workspace.env,
+      ).status,
+      0,
+    );
+
+    const before = runCli(["--json", "pendencias", "--dominio", "imex"], workspace.env);
+    const pending = handleVoiceRequest(context, "imex", "Quais são as pendências?");
+    assert.equal(pending.status, "ok");
+    assert.equal(pending.tool, "consultar_pendencias");
+    assert.match(pending.speak ?? "", /Mapear o fluxo sintético/);
+    assert.match(pending.speak ?? "", /Revisar o contrato sintético/);
+    assert.doesNotMatch(pending.speak ?? "", /Pendência pessoal sintética/);
+    assert.doesNotMatch(pending.speak ?? "", /act_/);
+
+    const byProject = handleVoiceRequest(context, "imex", "Quais são as pendências do projeto financeiro?");
+    assert.equal(byProject.tool, "consultar_pendencias");
+    assert.match(byProject.speak ?? "", /Pendências de financeiro: Mapear o fluxo sintético/);
+    assert.doesNotMatch(byProject.speak ?? "", /Revisar o contrato sintético/);
+
+    const nonePending = handleVoiceRequest(context, "aluai", "Quais são as pendências?");
+    assert.equal(nonePending.speak, "Não há pendências.");
+
+    const checkpoint = handleVoiceRequest(context, "imex", "Onde paramos no review?");
+    assert.equal(checkpoint.status, "ok");
+    assert.equal(checkpoint.tool, "consultar_checkpoint");
+    assert.equal(checkpoint.speak, "Checkpoint sintético do review. Próximo passo: seguir o teste.");
+    assert.doesNotMatch(checkpoint.speak ?? "", /Checkpoint pessoal sintético/);
+
+    const latest = handleVoiceRequest(context, "imex", "Onde paramos?");
+    assert.match(latest.speak ?? "", /Checkpoint sintético do review/);
+    assert.doesNotMatch(latest.speak ?? "", /Checkpoint pessoal sintético/);
+
+    const noneCheckpoint = handleVoiceRequest(context, "aluai", "Onde paramos?");
+    assert.equal(noneCheckpoint.speak, "Nenhum checkpoint para aluai.");
+
+    const missingProject = handleVoiceRequest(context, "imex", "Onde paramos no arquivo?");
+    assert.equal(missingProject.speak, "Nenhum checkpoint para imex/Arquivo.");
+
+    const ambiguous = handleVoiceRequest(context, "imex", "Onde paramos no Ledger?");
+    assert.equal(ambiguous.status, "ambiguous");
+    assert.equal(ambiguous.tool, null);
+    assert.match(ambiguous.speak ?? "", /Confirme qual consultar: Ledger Norte, Ledger Sul/);
+    assert.doesNotMatch(ambiguous.speak ?? "", /Ledger Pessoal/);
+    assert.doesNotMatch(ambiguous.speak ?? "", /Parada norte sintética/);
+    assert.doesNotMatch(ambiguous.speak ?? "", /Parada sul sintética/);
+
+    const pendingAmbiguous = handleVoiceRequest(context, "imex", "Quais são as pendências do Ledger?");
+    assert.equal(pendingAmbiguous.status, "ambiguous");
+    assert.equal(pendingAmbiguous.tool, null);
+    assert.match(pendingAmbiguous.speak ?? "", /Ledger Norte, Ledger Sul/);
+
+    const chosen = handleVoiceRequest(context, "imex", "Onde paramos no Ledger Norte?");
+    assert.equal(chosen.speak, "Parada norte sintética. Próximo passo: continuar o norte.");
+
+    const write = handleVoiceRequest(context, "imex", "registre a pendência extra agora");
+    assert.equal(write.status, "unavailable");
+    assert.equal(write.tool, null);
+    const after = runCli(["--json", "pendencias", "--dominio", "imex"], workspace.env);
+    assert.equal(after.stdout, before.stdout);
+
+    const spoken = runCli(
+      ["voz", "pedido", "--dominio", "imex", "--texto", "Quais são as pendências do projeto review?"],
+      workspace.env,
+    );
+    assert.equal(spoken.status, 0, spoken.stderr);
+    const body = JSON.parse(spoken.stdout) as { speak: string; tool: string };
+    assert.equal(body.tool, "consultar_pendencias");
+    assert.match(body.speak, /Revisar o contrato sintético/);
+    assert.doesNotMatch(body.speak, /Pendência pessoal sintética/);
+
+    const resumed = runCli(
+      ["voz", "pedido", "--dominio", "imex", "--texto", "Onde paramos no review?"],
+      workspace.env,
+    );
+    assert.equal(resumed.status, 0, resumed.stderr);
+    const resumedBody = JSON.parse(resumed.stdout) as { speak: string };
+    assert.match(resumedBody.speak, /Checkpoint sintético do review/);
+  } finally {
+    workspace.cleanup();
+  }
+});
