@@ -62,7 +62,7 @@ export function resolveAgendaDate(
   return { kind: "ask" };
 }
 
-export function speakAgenda(label: string, events: CalendarEvent[]): string {
+export function speakAgenda(label: string, events: Array<Pick<CalendarEvent, "title" | "when" | "allDay">>): string {
   if (events.length === 0) {
     return `${label}: não há reuniões.`;
   }

@@ -3,9 +3,12 @@
 import { AppError } from "../../domain/errors.js";
 
 export interface CalendarEvent {
+  id: string;
   title: string;
   when: string;
   allDay: boolean;
+  /** Instante ISO do início. Dia inteiro fica sem instante. */
+  start: string | null;
 }
 
 export const AGENDA_QUERY_FAILURE = "Não consegui consultar a agenda.";
@@ -60,7 +63,9 @@ export async function listEvents(
     } catch {
       throw new AppError(AGENDA_QUERY_FAILURE, "unavailable");
     }
-    events.push(...(payload.items ?? []).filter((item) => item.status !== "cancelled").map((item) => toEvent(item, input.timeZone)));
+    events.push(
+      ...(payload.items ?? []).filter((item) => item.status !== "cancelled").map((item) => toEvent(item, input.timeZone)),
+    );
     const next = payload.nextPageToken?.trim() ?? "";
     if (!next) {
       return events;
@@ -76,6 +81,7 @@ export async function listEvents(
 interface CalendarPage {
   nextPageToken?: string;
   items?: Array<{
+    id?: string;
     status?: string;
     summary?: string;
     start?: { dateTime?: string; date?: string };
@@ -85,10 +91,20 @@ interface CalendarPage {
 function toEvent(item: NonNullable<CalendarPage["items"]>[number], timeZone: string): CalendarEvent {
   const timed = Boolean(item.start?.dateTime);
   return {
+    id: item.id?.trim() ?? "",
     title: item.summary?.trim() || "sem título",
     when: timed ? formatClock(item.start?.dateTime ?? "", timeZone) : "o dia inteiro",
     allDay: !timed,
+    start: timed ? normalizeInstant(item.start?.dateTime ?? "") : null,
   };
+}
+
+function normalizeInstant(value: string): string | null {
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+  return new Date(parsed).toISOString();
 }
 
 function calendarError(status: number, body: string): AppError {

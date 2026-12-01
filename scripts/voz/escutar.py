@@ -31,6 +31,7 @@ from eventos_voz import (
     voz_dir,
 )
 from janela_pedido import LimitesPedido
+from agenda_avisos import AtualizacaoAgenda
 from lembrete_sessao import CoordenacaoLembrete
 from oww_janela import extrair_cauda_pedido, zerar_detector
 from pcm_pipewire import abrir_captura, amostras_mutas, fechar_captura, ler_quadro
@@ -255,7 +256,9 @@ def main() -> None:
             confirmarAtivacao=modo_confirmacao != "nao",
             modoConfirmacao=modo_confirmacao,
         )
-        lembretes = CoordenacaoLembrete(args.dominio)
+        agenda = AtualizacaoAgenda(args.dominio)
+        lembretes = CoordenacaoLembrete(args.dominio, agenda=agenda)
+        agenda.consultar()
         while args.duracao <= 0 or time.time() - inicio < args.duracao:
             buffer = None
             try:

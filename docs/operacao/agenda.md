@@ -38,6 +38,8 @@ O fuso vem de `timezone`. O silêncio padrão é 22:00–07:00 e pode ser trocad
 
 Uma versão igual não regrava o evento. A identidade inclui o domínio, então o mesmo id externo pode existir em IMEX e Aluai. O escopo vem de `dominio`, mesmo quando `eventos` está vazio. Versão nova atualiza título e horário e cancela o lembrete aberto anterior. Evento confirmado ausente dessa lista fica `cancelado`, com o lembrete aberto, somente no domínio declarado. O primeiro tick depois de o horário já ter passado, sem execução anterior cobrindo esse instante, grava `vencido`. Durante o silêncio o lembrete continua `agendado`. `entregue` é um registro local, distinto da tentativa e da confirmação de que alguém viu. Com o PC desligado esse registro não nasce.
 
-Ter o evento na agenda não comprova participação. Não há comando para aceitar convite, mudar o evento na origem ou enviar mensagem. Nenhum provedor real foi autenticado.
+Ter o evento na agenda não comprova participação. Não há comando para aceitar convite, mudar o evento na origem ou enviar mensagem. Este fluxo sintético não autentica provedor.
+
+Os avisos proativos da agenda Google da Imex são outro caminho. O laço `moah voz uso --dominio imex` lê o dia, guarda um cache diário fora do Git e fala pela fila já existente. A leitura não altera o evento no Google. Detalhe: [Voz](voz.md) e [ADR 0018](../arquitetura/decisoes/0018-avisos-proativos-da-agenda.md).
 
 Decisão: [ADR 0011](../arquitetura/decisoes/0011-agenda-sintetica.md).

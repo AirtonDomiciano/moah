@@ -29,6 +29,8 @@ Comandos:
   moah voz pedido --texto <pedido> [--dominio pessoal|imex|aluai]
   moah voz uso [--dominio pessoal|imex|aluai] [--microfone jbl|camera]
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
+  moah voz avisos --dominio imex
+  moah voz aviso --id <job> --resultado entregue|falha|descartado [--erro <texto>]
   moah voz ouvir --voz espeak|faber|cadu|jeff|edresson|tugao [--microfone jbl|camera]
   moah voz hardware --habilitar sim [--microfone jbl|camera]
   moah voz escutar --habilitar sim [--microfone jbl|camera] [--modelo /caminho/modelo.onnx] [--limiar 0.5] [--diagnostico sim] [--salvar-wavs sim] [--depurar sim] [--depurar-porta 5678] [--pedido 8] [--espera 4] [--silencio 0.7] [--pico-fala 200] [--arranque 1.7] [--confirmar-ativacao acustico|stt|sim|nao] [--modo-verificador producao|manual|teste] [--verificador /caminho/verificador.onnx] [--limiar-verificador 0.95] [--gravar-diagnostico sim]
@@ -80,6 +82,9 @@ Arquivos:
   O arquivo antigo contas/google.json permanece sem vínculo. A conexão pessoal ainda não está disponível.
   storage opcional: volume.mount, volume.uuid, volume.label, documentsDir, derivedDir, backupDir
   agenda opcional: quietStart e quietEnd em HH:mm; omissão usa 22:00–07:00
+  agenda.avisos opcional: habilitado (omissão true) e antecedenciasMinutos (omissão 10 e 2)
+  O laço imex consulta a agenda ao iniciar e depois a cada hora. Os avisos saem da fila local.
+  Uma mudança feita entre duas consultas pode passar despercebida. Com o MOAH parado ou o computador desligado, não há fala.
   O volume só é aceito depois da verificação de montagem e UUID. Pasta existente não confirma o SSD.
   llm opcional: provider, baseUrl, model, modelsDir, timeoutMs, maxToolCalls
   modelsDir é o diretório dos pesos, absoluto e fora do Git. O adaptador HTTP não lê esses arquivos.

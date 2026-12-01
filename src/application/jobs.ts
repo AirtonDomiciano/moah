@@ -55,12 +55,12 @@ export function enqueueJob(
 export function claimNext(context: JobContext): JobRow | null {
   return withJobs(context.dataDir, (db) =>
     runInTransaction(db, () => {
-      // lembrete_local permanece pendente até o laço de voz registrar a fala.
-      // O worker do serviço não fala e não pode marcar esse tipo como entregue.
+      // lembrete_local e aviso_agenda permanecem pendentes até o laço de voz registrar a fala.
+      // O worker do serviço não fala e não pode marcar esses tipos como entregues.
       const row = db
         .prepare(
           `SELECT id FROM jobs
-           WHERE state = 'pendente' AND kind != 'lembrete_local'
+           WHERE state = 'pendente' AND kind NOT IN ('lembrete_local', 'aviso_agenda')
            ORDER BY created_at LIMIT 1`,
         )
         .get() as { id: string } | undefined;
@@ -248,6 +248,70 @@ export function updatePendingLocalReminder(
          WHERE id = ? AND kind = 'lembrete_local' AND state = 'pendente'`,
       )
       .run(JSON.stringify(payload), now, id);
+    return Number(result.changes) === 1;
+  });
+}
+
+export const AGENDA_NOTICE_KIND = "aviso_agenda";
+
+export function replacePendingJobPayload(
+  context: JobContext,
+  id: string,
+  kind: string,
+  payload: Record<string, unknown>,
+): boolean {
+  return withJobs(context.dataDir, (db) => {
+    const now = context.now().toISOString();
+    const result = db
+      .prepare(
+        `UPDATE jobs
+         SET payload_json = ?, updated_at = ?
+         WHERE id = ? AND kind = ? AND state = 'pendente'`,
+      )
+      .run(JSON.stringify(payload), now, id, kind);
+    return Number(result.changes) === 1;
+  });
+}
+
+/** Encerra um job pendente do tipo informado. Com releaseKey, a mesma chave pode nascer de novo. */
+export function cancelPendingTypedJob(
+  context: JobContext,
+  id: string,
+  kind: string,
+  checkpoint: unknown,
+  releaseKey: boolean,
+): boolean {
+  return withJobs(context.dataDir, (db) => {
+    const now = context.now().toISOString();
+    const result = db
+      .prepare(
+        `UPDATE jobs
+         SET state = 'cancelada', checkpoint_json = ?, error = NULL, updated_at = ?, finished_at = ?,
+             idempotency_key = CASE WHEN ? = 1 THEN NULL ELSE idempotency_key END
+         WHERE id = ? AND kind = ? AND state = 'pendente'`,
+      )
+      .run(JSON.stringify(checkpoint), now, now, releaseKey ? 1 : 0, id, kind);
+    return Number(result.changes) === 1;
+  });
+}
+
+export function concludePendingTypedJob(
+  context: JobContext,
+  id: string,
+  kind: string,
+  state: "concluida" | "falha",
+  checkpoint: unknown,
+  error: string | null,
+): boolean {
+  return withJobs(context.dataDir, (db) => {
+    const now = context.now().toISOString();
+    const result = db
+      .prepare(
+        `UPDATE jobs
+         SET state = ?, checkpoint_json = ?, error = ?, updated_at = ?, finished_at = ?
+         WHERE id = ? AND kind = ? AND state = 'pendente'`,
+      )
+      .run(state, JSON.stringify(checkpoint), error, now, now, id, kind);
     return Number(result.changes) === 1;
   });
 }

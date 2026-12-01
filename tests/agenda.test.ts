@@ -179,7 +179,7 @@ test("a lista ignora evento cancelado", async () => {
         { status: 200 },
       ),
   );
-  assert.deepEqual(events, [{ title: "1:1", when: "o dia inteiro", allDay: true }]);
+  assert.deepEqual(events, [{ id: "", title: "1:1", when: "o dia inteiro", allDay: true, start: null }]);
 });
 
 test("a consulta Imex usa só o token vinculado a esse domínio", async () => {
@@ -326,8 +326,8 @@ test("a lista percorre as páginas e junta horário com dia inteiro", async () =
   assert.equal(urls.length, 2);
   assert.match(urls[1] ?? "", /pageToken=proxima/);
   assert.deepEqual(events, [
-    { title: "Planejamento", when: "9:00", allDay: false },
-    { title: "Feriado", when: "o dia inteiro", allDay: true },
+    { id: "", title: "Planejamento", when: "9:00", allDay: false, start: "2026-11-25T12:00:00.000Z" },
+    { id: "", title: "Feriado", when: "o dia inteiro", allDay: true, start: null },
   ]);
 });
 

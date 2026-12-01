@@ -12,9 +12,15 @@ export interface StorageConfig {
   backupDir: string | null;
 }
 
+export interface AgendaNoticeConfig {
+  habilitado: boolean;
+  antecedenciasMinutos: number[];
+}
+
 export interface AgendaConfig {
   quietStart: string;
   quietEnd: string;
+  avisos: AgendaNoticeConfig;
 }
 
 export const VOICE_SYNTHESIS = ["espeak", "faber", "cadu", "jeff", "edresson", "tugao"] as const;
@@ -88,7 +94,11 @@ function emptyStorage(): StorageConfig {
 }
 
 function defaultAgenda(): AgendaConfig {
-  return { quietStart: "22:00", quietEnd: "07:00" };
+  return { quietStart: "22:00", quietEnd: "07:00", avisos: defaultNotices() };
+}
+
+function defaultNotices(): AgendaNoticeConfig {
+  return { habilitado: true, antecedenciasMinutos: [10, 2] };
 }
 
 function defaultVoice(): VoiceConfig {
@@ -237,14 +247,49 @@ function parseAgenda(value: unknown): AgendaConfig {
   }
   const record = value as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (key !== "quietStart" && key !== "quietEnd") {
+    if (key !== "quietStart" && key !== "quietEnd" && key !== "avisos") {
       throw new AppError(`Chave de agenda desconhecida: ${key}.`, "validation");
     }
   }
   return {
     quietStart: clock(record.quietStart, "quietStart"),
     quietEnd: clock(record.quietEnd, "quietEnd"),
+    avisos: parseNotices(record.avisos),
   };
+}
+
+function parseNotices(value: unknown): AgendaNoticeConfig {
+  if (value === undefined) {
+    return defaultNotices();
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new AppError("agenda.avisos deve ser um objeto.", "validation");
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== "habilitado" && key !== "antecedenciasMinutos") {
+      throw new AppError(`Chave de agenda.avisos desconhecida: ${key}.`, "validation");
+    }
+  }
+  const habilitado = record.habilitado === undefined ? true : record.habilitado;
+  if (typeof habilitado !== "boolean") {
+    throw new AppError("agenda.avisos.habilitado deve ser true ou false.", "validation");
+  }
+  const minutos = record.antecedenciasMinutos === undefined ? [10, 2] : record.antecedenciasMinutos;
+  if (!Array.isArray(minutos) || minutos.length < 1 || minutos.length > 4) {
+    throw new AppError("agenda.avisos.antecedenciasMinutos deve ter de 1 a 4 minutos.", "validation");
+  }
+  const vistos = new Set<number>();
+  for (const item of minutos) {
+    if (!Number.isInteger(item) || item < 1 || item > 24 * 60) {
+      throw new AppError("agenda.avisos.antecedenciasMinutos aceita minutos inteiros entre 1 e 1440.", "validation");
+    }
+    if (vistos.has(item)) {
+      throw new AppError("agenda.avisos.antecedenciasMinutos não repete o mesmo minuto.", "validation");
+    }
+    vistos.add(item);
+  }
+  return { habilitado, antecedenciasMinutos: minutos as number[] };
 }
 
 function clock(value: unknown, name: string): string {

@@ -13,6 +13,11 @@ contas/
 *.db-shm
 
 logs/
+
+# Cache diário dos avisos, caso o diretório de dados esteja no worktree.
+agenda/imex-*.json
+agenda/pessoal-*.json
+agenda/aluai-*.json
 *.log
 .env
 .env.*

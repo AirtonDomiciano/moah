@@ -21,6 +21,7 @@ Decisões de desenvolvimento do MOAH ficam nesta pasta; ideias e preferências c
 | [0015](0015-lembrete-no-turno.md) | Lembrete só depois do turno, com nova leitura da fila | Aceita no teste automático; JBL ouviu a espera da resposta; cancelamento e retomada sem relato |
 | [0016](0016-consulta-falada-de-rotina.md) | Voz lê pendências e checkpoint no domínio da sessão | Aceita no teste automático; JBL da consulta em aberto |
 | [0017](0017-resumo-falado-do-dia.md) | “Como está meu dia?” reúne agenda, pendências e checkpoint | Aceita no teste automático; JBL em aberto |
+| [0018](0018-avisos-proativos-da-agenda.md) | Avisos de reuniões próximas no laço Imex, pela fila local | Aceita no teste automático; JBL em aberto |
 
 ## Processo
 

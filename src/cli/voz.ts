@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { settleAgendaNotice, syncImexAgendaNotices } from "../application/agenda-notices.js";
 import { continueRecurringReminder, settlePendingReminder } from "../application/jobs.js";
 import { answerSpokenRequest } from "../application/day-routine.js";
 import { VoiceSession, type VoicePorts } from "../application/voice-session.js";
-import { isDomain } from "../domain/constants.js";
+import { isDomain, type Domain } from "../domain/constants.js";
 import { AppError } from "../domain/errors.js";
 import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSample } from "../domain/voice.js";
 import { deviceIds, probeHeadset } from "../infrastructure/audio-probe.js";
@@ -265,6 +266,40 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     printJson(relatorio);
     return true;
   }
+  if (action === "avisos") {
+    rejectUnknown(parsed.options, ["dominio"]);
+    const dominio = voiceDomain(one(parsed.options, "dominio")) as Domain;
+    const dirs = resolveDirs();
+    const config = loadConfig(dirs.configDir);
+    const synced = await syncImexAgendaNotices({
+      dataDir: dirs.dataDir,
+      timeZone: config.timezone,
+      now: new Date(),
+      domain: dominio,
+      google: config.google,
+      avisos: config.agenda.avisos,
+    });
+    printJson(synced);
+    return true;
+  }
+  if (action === "aviso") {
+    rejectUnknown(parsed.options, ["id", "resultado", "erro"]);
+    const id = one(parsed.options, "id");
+    const resultado = one(parsed.options, "resultado");
+    if (!id || (resultado !== "entregue" && resultado !== "falha" && resultado !== "descartado")) {
+      throw new AppError("Uso: moah voz aviso --id <job> --resultado entregue|falha|descartado [--erro <texto>].", "validation");
+    }
+    const dirs = resolveDirs();
+    const erro = one(parsed.options, "erro");
+    const settled = settleAgendaNotice(
+      { dataDir: dirs.dataDir, now: () => new Date() },
+      id,
+      resultado,
+      resultado === "falha" ? erro || "Falha na reprodução." : null,
+    );
+    printJson({ id, resultado, alterado: settled.changed, estado: settled.state, junto: settled.junto });
+    return true;
+  }
   if (action === "lembrete") {
     rejectUnknown(parsed.options, ["id", "resultado", "erro"]);
     const id = one(parsed.options, "id");
@@ -300,7 +335,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     );
   }
   throw new AppError(
-    "Uso: moah voz estado|pedido|simular|hardware|uso|ouvir|lembrete|escutar|coletar|validar.",
+    "Uso: moah voz estado|pedido|simular|hardware|uso|ouvir|lembrete|aviso|avisos|escutar|coletar|validar.",
     "validation",
   );
 }

@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from agenda_avisos import anunciar_aviso_agenda, proximo_aviso
 from eventos_voz import console_enxuto, emitir_estado, emitir_linha
 from sintese_pipewire import falar_seguro
 
@@ -38,7 +39,7 @@ class EsperaLembrete:
         if instante - self._ultimo < 1:
             return False
         self._ultimo = instante
-        achado = proximo_vencido(agora=self._agora(), banco=self.banco, dominio=self.dominio)
+        achado = proximo_fala(agora=self._agora(), banco=self.banco, dominio=self.dominio)
         if achado is None:
             return False
         self.item = achado
@@ -54,10 +55,12 @@ class CoordenacaoLembrete:
         agora=None,
         relogio=None,
         banco: Path | None = None,
+        agenda=None,
     ) -> None:
         self.espera = EsperaLembrete(dominio, agora, relogio, banco)
         self.fase = "espera"
         self._reproduzindo = False
+        self.agenda = agenda
 
     def entrar(self, fase: str) -> None:
         if fase != "espera" and fase not in FASES_TURNO:
@@ -67,18 +70,20 @@ class CoordenacaoLembrete:
     def consultar(self) -> bool:
         if self.fase != "espera" or self._reproduzindo:
             return False
+        if self.agenda is not None:
+            self.agenda.consultar()
         return self.espera.consultar()
 
     def tem_aviso(self) -> bool:
         return self.espera.item is not None
 
-    def anunciar(self, destino: str, falar=None, registrar=None) -> bool:
+    def anunciar(self, destino: str, falar=None, registrar=None, registrar_aviso=None) -> bool:
         if self.fase != "espera" or self._reproduzindo:
             return False
         previsto = self.espera.item
         if previsto is None:
             return False
-        atual = proximo_vencido(
+        atual = proximo_fala(
             agora=self.espera._agora(),
             banco=self.espera.banco,
             dominio=self.espera.dominio,
@@ -87,9 +92,12 @@ class CoordenacaoLembrete:
         if atual is None or not _mesmo_aviso(previsto, atual):
             return False
         reproduzir = falar_seguro if falar is None else falar
-        gravar = registrar_resultado if registrar is None else registrar
         self._reproduzindo = True
         try:
+            if atual.get("kind") == "aviso_agenda":
+                gravar_aviso = registrar_aviso
+                return anunciar_aviso_agenda(destino, atual, self.espera._agora(), reproduzir, gravar_aviso)
+            gravar = registrar_resultado if registrar is None else registrar
             return anunciar_lembrete(destino, atual, reproduzir, gravar)
         finally:
             self._reproduzindo = False
@@ -149,9 +157,37 @@ def proximo_vencido(
     return {"id": identificador, "texto": texto, "recorrente": recorrente, "fireAt": disparo}
 
 
+def proximo_fala(
+    agora: datetime | None = None,
+    banco: Path | None = None,
+    dominio: str = "pessoal",
+) -> dict[str, str] | None:
+    instante = agora or datetime.now(timezone.utc)
+    candidatos: list[dict[str, str]] = []
+    lembrete = proximo_vencido(agora=instante, banco=banco, dominio=dominio)
+    if lembrete is not None:
+        candidatos.append({**lembrete, "kind": "lembrete_local"})
+    aviso = proximo_aviso(agora=instante, banco=banco, dominio=dominio)
+    if aviso is not None:
+        candidatos.append(aviso)
+    if not candidatos:
+        return None
+    candidatos.sort(key=lambda item: (item.get("fireAt", ""), item.get("id", "")))
+    return candidatos[0]
+
+
 def _mesmo_aviso(previsto: dict[str, str] | None, atual: dict[str, str] | None) -> bool:
     if previsto is None or atual is None:
         return False
+    if previsto.get("kind", "lembrete_local") != atual.get("kind", "lembrete_local"):
+        return False
+    if atual.get("kind") == "aviso_agenda":
+        return (
+            previsto.get("id") == atual.get("id")
+            and previsto.get("start") == atual.get("start")
+            and previsto.get("fireAt") == atual.get("fireAt")
+            and previsto.get("title") == atual.get("title")
+        )
     return (
         previsto.get("id") == atual.get("id")
         and previsto.get("texto") == atual.get("texto")
@@ -415,6 +451,114 @@ def _testar_turno() -> None:
         assert len(falas) == 1
 
 
+def _testar_aviso_agenda() -> None:
+    import tempfile
+
+    from agenda_avisos import frase_aviso_agenda, testar_atualizacao
+
+    assert frase_aviso_agenda("Daily", 10 * 60 * 1000) == "Airton, sua reunião Daily começa daqui a 10 minutos."
+    assert frase_aviso_agenda("Daily", 7 * 60 * 1000) == "Airton, sua reunião Daily começa daqui a 7 minutos."
+    assert frase_aviso_agenda("Daily", 0) is None
+    testar_atualizacao()
+
+    class Relogio:
+        def __init__(self) -> None:
+            self.instante = datetime(2026, 11, 30, 15, 3, tzinfo=timezone.utc)
+            self.mono = 10.0
+
+        def agora(self) -> datetime:
+            return self.instante
+
+        def ler(self) -> float:
+            return self.mono
+
+        def pulsar(self, segundos: float = 1) -> None:
+            self.mono += segundos
+
+    def tabela(conexao: sqlite3.Connection) -> None:
+        conexao.execute(
+            """CREATE TABLE jobs (
+                id TEXT PRIMARY KEY, kind TEXT, state TEXT, payload_json TEXT,
+                attempts INTEGER, max_attempts INTEGER, error TEXT, checkpoint_json TEXT,
+                idempotency_key TEXT, created_at TEXT, updated_at TEXT, started_at TEXT, finished_at TEXT
+            )"""
+        )
+
+    with tempfile.TemporaryDirectory() as pasta:
+        banco = Path(pasta) / "moah.sqlite"
+        relogio = Relogio()
+        inicio = "2026-11-30T15:10:00.000Z"
+        with sqlite3.connect(banco) as conexao:
+            tabela(conexao)
+            for identificador, disparo in (
+                ("job_10", "2026-11-30T15:00:00.000Z"),
+                ("job_2", "2026-11-30T15:08:00.000Z"),
+            ):
+                payload = {
+                    "domain": "imex",
+                    "eventId": "evt-daily",
+                    "title": "Daily",
+                    "start": inicio,
+                    "fireAt": disparo,
+                    "modo": "antecedencia",
+                }
+                conexao.execute(
+                    "INSERT INTO jobs VALUES (?, 'aviso_agenda', 'pendente', ?, 0, 1, NULL, NULL, ?, ?, ?, NULL, NULL)",
+                    (identificador, json.dumps(payload), identificador, disparo, disparo),
+                )
+        coordenacao = CoordenacaoLembrete("imex", relogio.agora, relogio.ler, banco)
+        falas: list[str] = []
+        registros: list[tuple[str, str]] = []
+
+        def falar(_destino: str, fala: str) -> str | None:
+            falas.append(fala)
+            return None
+
+        def registrar(identificador: str, resultado: str, erro: str | None = None) -> bool:
+            registros.append((identificador, resultado))
+            with sqlite3.connect(banco) as conexao:
+                if resultado == "entregue":
+                    conexao.execute("UPDATE jobs SET state = 'concluida' WHERE id = ?", (identificador,))
+                    linhas = conexao.execute(
+                        "SELECT id, payload_json FROM jobs WHERE kind = 'aviso_agenda' AND state = 'pendente'"
+                    ).fetchall()
+                    for outro, bruto in linhas:
+                        payload = json.loads(bruto)
+                        prazo = _instante(str(payload.get("fireAt") or ""))
+                        if prazo is not None and prazo <= relogio.agora():
+                            conexao.execute("UPDATE jobs SET state = 'concluida' WHERE id = ?", (outro,))
+                elif resultado == "descartado":
+                    conexao.execute("UPDATE jobs SET state = 'cancelada' WHERE id = ?", (identificador,))
+                    linhas = conexao.execute(
+                        "SELECT id, payload_json FROM jobs WHERE kind = 'aviso_agenda' AND state = 'pendente'"
+                    ).fetchall()
+                    for outro, bruto in linhas:
+                        payload = json.loads(bruto)
+                        if str(payload.get("eventId") or "") == "evt-daily":
+                            conexao.execute("UPDATE jobs SET state = 'cancelada' WHERE id = ?", (outro,))
+                else:
+                    conexao.execute("UPDATE jobs SET state = 'falha' WHERE id = ?", (identificador,))
+            return True
+
+        coordenacao.entrar("captura")
+        relogio.pulsar()
+        assert coordenacao.consultar() is False
+        assert coordenacao.anunciar("jbl", falar, registrar_aviso=registrar) is False
+        assert falas == []
+        coordenacao.entrar("espera")
+        relogio.pulsar()
+        assert coordenacao.consultar() is True
+        assert coordenacao.anunciar("jbl", falar, registrar_aviso=registrar) is True
+        assert falas == ["Airton, sua reunião Daily começa daqui a 7 minutos."]
+        assert registros == [("job_10", "entregue")]
+        relogio.instante = datetime(2026, 11, 30, 15, 11, tzinfo=timezone.utc)
+        relogio.pulsar()
+        assert coordenacao.consultar() is True
+        assert coordenacao.anunciar("jbl", falar, registrar_aviso=registrar) is False
+        assert falas == ["Airton, sua reunião Daily começa daqui a 7 minutos."]
+        assert registros[-1] == ("job_2", "descartado")
+
+
 def _self_test() -> None:
     assert frase_lembrete("beber água") == "Está na hora de beber água."
     assert frase_lembrete("  ") == "Está na hora de lembrete."
@@ -530,6 +674,7 @@ def _self_test() -> None:
             "fireAt": "2026-11-25T17:58:00.000Z",
         }
     _testar_turno()
+    _testar_aviso_agenda()
     print("ok")
 
 
