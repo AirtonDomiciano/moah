@@ -43,6 +43,7 @@ Esta pasta preserva relatórios sanitizados de execução. Preparar um prompt n�
 | [2026-11-30-001-lembrete-persistencia](2026-11-30-001-lembrete-persistencia.md) | retomada dos lembretes do MOAH-043 | Fila sobrevive ao processo; atraso sem acumular ciclos; publicada em `624b5e1`; JBL em aberto |
 | [2026-11-30-002-lembrete-turno](2026-11-30-002-lembrete-turno.md) | coordenação do lembrete com o turno de voz | Aviso espera o turno; publicada em `c411dea`; JBL ouviu a espera da resposta; cancelamento e retomada sem relato |
 | [2026-11-30-003-pendencias-checkpoint-voz](2026-11-30-003-pendencias-checkpoint-voz.md) | capítulo 3 do MOAH-043 | Voz lê pendências e checkpoint no domínio imex; JBL em aberto |
+| [2026-11-30-004-resumo-rotina-imex](2026-11-30-004-resumo-rotina-imex.md) | Prompt 08 do MOAH-043 | “Como está meu dia?” reúne agenda, pendências e checkpoint; JBL em aberto |
 
 Para cada execução, criar YYYY-MM-DD-NNN-prompt-ID.md usando MODELO.md. Incluir prompt/versão e commit de origem, escopo, ambiente, resultado e comandos realmente executados. Repetições recebem relatório novo vinculado ao anterior.
 

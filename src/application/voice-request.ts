@@ -19,11 +19,18 @@ export const VOICE_REMINDER_CANCEL_UNAVAILABLE_SPEECH = "Ainda não consigo canc
 
 export type VoiceRequestStatus = "ok" | "unavailable" | "ambiguous" | "none" | "denied";
 
+export type RoutineSourceState = "ok" | "vazio" | "indisponivel" | "falha";
+
 export interface VoiceRequestResult {
   status: VoiceRequestStatus;
   terminal: string;
   speak: string | null;
   tool: string | null;
+  fontes?: {
+    agenda: RoutineSourceState;
+    pendencias: RoutineSourceState;
+    checkpoint: RoutineSourceState;
+  };
 }
 
 type VoiceIntent =
@@ -223,6 +230,15 @@ export function formatLocalTimeSpeech(now: Date, timeZone: string): string {
   const minutos = minute === 1 ? "1 minuto" : `${minute} minutos`;
   const verbo = hour === 1 ? "É" : "São";
   return `${verbo} ${horas} e ${minutos}.`;
+}
+
+/** Frase falada do resumo do dia. Não é o resumo por data do registro de trabalho. */
+export function isDayRoutineRequest(text: string): boolean {
+  return /^(?:MOAH )?COMO ESTA (?:O )?MEU DIA$/.test(normalizeWords(text));
+}
+
+export function requestsOtherDomain(text: string, domain: Domain): boolean {
+  return otherDomain(text, domain) !== null;
 }
 
 function clockSpeech(text: string, now: Date, timeZone: string): string | null {

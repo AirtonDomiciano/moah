@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { continueRecurringReminder, settlePendingReminder } from "../application/jobs.js";
-import { answerAgendaQuestion } from "../application/agenda-voice.js";
-import { handleVoiceRequest } from "../application/voice-request.js";
+import { answerSpokenRequest } from "../application/day-routine.js";
 import { VoiceSession, type VoicePorts } from "../application/voice-session.js";
 import { isDomain } from "../domain/constants.js";
 import { AppError } from "../domain/errors.js";
@@ -57,16 +56,14 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     const dirs = resolveDirs();
     const config = loadConfig(dirs.configDir);
     const voiceContext = { dataDir: dirs.dataDir, timeZone: config.timezone, now: () => new Date() };
-    const agenda = await answerAgendaQuestion({
-      context: voiceContext,
-      domain: dominioRaw,
-      text: texto,
-      google: config.google,
-      provider: voiceProvider(config.llm),
-    });
     printJson(
-      agenda ??
-        handleVoiceRequest(voiceContext, dominioRaw, texto),
+      await answerSpokenRequest({
+        context: voiceContext,
+        domain: dominioRaw,
+        text: texto,
+        google: config.google,
+        provider: voiceProvider(config.llm),
+      }),
     );
     return true;
   }

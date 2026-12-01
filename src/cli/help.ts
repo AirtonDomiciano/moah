@@ -91,4 +91,5 @@ Arquivos:
 
 Uma reunião registrada aqui é relato do usuário, não presença inferida da agenda.
 O resumo do dia agrupa os registros desse dia civil e mostra o estado atual das ações.
+“Como está meu dia?” na voz lê a agenda de hoje, as pendências e o último checkpoint do domínio da sessão. Não escolhe prioridade nem trata evento da agenda como presença.
 `;
