@@ -45,7 +45,7 @@ Origem de todos os itens: pedidos explícitos de Airton na conversa de definiç�
 | MOAH-016 | Início do dia: saudação, urgências, calls e ponto de retomada | 04–07–09; definir fontes e evento de saudação |
 | MOAH-017 | Convite proativo ao inglês, adiamento e cancelamento | 04–08; persistir estados e preferências |
 | MOAH-018 | Histórico detalhado de estudo e resumo de evolução | 05–08; verificar interface real do PRAN |
-| MOAH-019 | Review de US, bot existente e publicação no Azure | 06–07; executor mapeado em 03/12/2026, ponte ainda não executada. Relato: [2026-12-03-001](cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md) |
+| MOAH-019 | Review de US, bot existente e publicação no Azure | 06–07; transporte da análise na CLI em 03/12/2026, review real ainda não enviado. Relatos: [2026-12-03-001](cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md) e [2026-12-03-002](cursror-dev/execucoes/2026-12-03-002-review-delegacao.md) |
 | MOAH-020 | Agente de diagnóstico e consumo do PC/MOAH | 02–09 + extensão; coletor leve e sugestões |
 | MOAH-021 | Controle de música, player, playlists e volume | Extensão; identificar serviço e adaptador |
 | MOAH-022 | Personalidade, iniciativa e autonomia configuráveis | 05–06–09; preferências explícitas |

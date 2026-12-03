@@ -48,6 +48,8 @@ Ainda ausente:
 - conector real de agenda e aceite de convite;
 - prova com modelo real. A inspeção de 02/11/2026 não encontrou motor local.
 
+O review de US da IMEX, em 03/12/2026, não abre Azure a partir do processo do MOAH. A CLI só chama `cursor agent` em modo `ask` e só depois da pré-checagem. O escopo implementado é análise. O resultado não entra no banco. Guia: [review IMEX](../../operacao/review-imex.md).
+
 O prompt 15 acrescenta `consultar_reuniao` às consultas de leitura. A transcrição importada continua sendo dado: ela não cria aprovação, tarefa ou comando. A consulta ao Yogurt, em 01/12/2026, também é leitura: o soquete local só é aberto com `yogurt.habilitado`, o texto da reunião não vira comando e a pendência só entra quando o comando traz o domínio. O MOAH não chama as ferramentas de gravação do Yogurt. Guia: [yogurt](../../operacao/yogurt.md). O prompt 16 acrescenta o laço de voz por nome, também sem conceder autorização: a conversa segue somente leitura. A escuta contínua só abre com `--habilitar sim`. A existência do ONNX não confirma a palavra nem autoriza ação. A prova de hardware nomeia o dispositivo, fecha a captura antes da saudação no fluxo normal e não trata o áudio como reconhecimento. Guia: [reuniões](../../operacao/reunioes.md) e [voz](../../operacao/voz.md).
 
 Guia operacional: [governanca](../../operacao/governanca.md). Decisão: [ADR 0008](../../arquitetura/decisoes/0008-politica-e-aprovacao.md).

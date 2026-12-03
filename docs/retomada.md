@@ -103,7 +103,7 @@ O lembrete local fica na fila `jobs` e sobrevive ao encerramento do processo, no
 
 ## Code review IMEX — 03/12/2026
 
-Capítulo de leitura do MOAH-019. A skill `review-us-imex` não entrou no catálogo desta conversa no workspace do MOAH, e o MCP de arquitetura também não está carregado aqui. O card 28826 já tinha review publicado em 02/12/2026; esta rodada não publicou outro nem alterou voto. O contrato do MOAH deixou de fixar `WaitingForAuthor`: o `PB-0014` decide o relatório e os gates humanos, e não o valor do voto. A ponte do runtime para o executor ainda não foi executada. Relato: [2026-12-03-001](../cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md).
+A CLI delega análise ao `cursor agent` em modo `ask`. O contrato não fixa voto nem uma norma. A voz continua de fora. O teste automático usa executor simulado e não declara a integração completa. No Debian, a conferência real viu o comando, a falta de login da CLI, `devops-imex` na lista e a skill `review-us-imex` fora das pastas que essa CLI carrega. O servidor de arquitetura não apareceu nessa lista. Nenhum prompt de review foi enviado e nada foi escrito no Azure. Guia: [review IMEX](operacao/review-imex.md). Relatos: [2026-12-03-001](../cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md) e [2026-12-03-002](../cursror-dev/execucoes/2026-12-03-002-review-delegacao.md). Decisão: [ADR 0021](arquitetura/decisoes/0021-delegacao-de-review-imex.md).
 
 ## Consulta ao Yogurt
 

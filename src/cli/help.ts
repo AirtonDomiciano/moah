@@ -35,6 +35,8 @@ Comandos:
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
   moah voz avisos --dominio imex
   moah voz aviso --id <job> --resultado entregue|falha|descartado [--erro <texto>]
+  moah review contexto
+  moah review us <número> [--execucao rev_<uuid>] [--dominio imex]
   moah yogurt estado|habilitar|desabilitar
   moah yogurt listar [--de AAAA-MM-DD] [--ate AAAA-MM-DD] [--texto <assunto>]
   moah yogurt buscar --texto <assunto>
@@ -97,6 +99,9 @@ Arquivos:
   moah reuniao acompanhar fala os avisos da Imex sem esperar o nome MOAH. moah reuniao servico instalar grava a unidade de usuário e não a inicia.
   A extensão extensao/meet-participacao informa chamada ativa. Preparação, espera e aba aberta não contam como entrada.
   yogurt opcional: habilitado (omissão false), socket absoluto ou null, timeoutMs entre 1000 e 120000.
+  review opcional: comando (omissão cursor), workspace absoluto do Cursor IMEX e timeoutMs entre 1000 e 3600000 (omissão 900000).
+  moah review contexto só confere comando, autenticação, workspace, MCPs e a skill. Não envia review.
+  moah review us envia análise somente se essa conferência passar. O escopo é analise: sem comentário, voto ou alteração de código. Não há reenvio automático.
   Sem habilitado, a CLI não abre o socket. O socket padrão é $XDG_CONFIG_HOME/Yogurt/mcp.sock, ou ~/.config/Yogurt/mcp.sock.
   A consulta lê reuniões locais. Ela não inicia gravação e não envia transcrição a modelo remoto.
   O laço imex consulta a agenda ao iniciar e depois a cada hora. Os avisos saem da fila local.

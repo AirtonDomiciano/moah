@@ -53,6 +53,12 @@ export interface YogurtConfig {
   timeoutMs: number;
 }
 
+export interface ReviewConfig {
+  comando: string;
+  workspace: string | null;
+  timeoutMs: number;
+}
+
 export interface AppConfig {
   timezone: string;
   llm: Partial<LlmSettings>;
@@ -61,6 +67,7 @@ export interface AppConfig {
   voz: VoiceConfig;
   google: GoogleConfig;
   yogurt: YogurtConfig;
+  review: ReviewConfig;
 }
 
 export function loadConfig(configDir: string): AppConfig {
@@ -74,6 +81,7 @@ export function loadConfig(configDir: string): AppConfig {
       voz: defaultVoice(),
       google: defaultGoogle(),
       yogurt: defaultYogurt(),
+      review: defaultReview(),
     };
   }
   let parsed: unknown;
@@ -94,7 +102,8 @@ export function loadConfig(configDir: string): AppConfig {
       key !== "agenda" &&
       key !== "voz" &&
       key !== "google" &&
-      key !== "yogurt"
+      key !== "yogurt" &&
+      key !== "review"
     ) {
       throw new AppError(`Chave de configuração desconhecida: ${key}.`, "validation");
     }
@@ -113,7 +122,39 @@ export function loadConfig(configDir: string): AppConfig {
     voz: parseVoice(record.voz),
     google: parseGoogle(record.google),
     yogurt: parseYogurt(record.yogurt),
+    review: parseReview(record.review),
   };
+}
+
+export function defaultReview(): ReviewConfig {
+  return { comando: "cursor", workspace: null, timeoutMs: 900_000 };
+}
+
+export function resolveReviewSettings(
+  review: ReviewConfig,
+  env: NodeJS.ProcessEnv,
+): ReviewConfig {
+  const comando = env.MOAH_REVIEW_COMANDO ?? review.comando;
+  if (comando.trim() === "" || /\s/.test(comando)) {
+    throw new AppError("MOAH_REVIEW_COMANDO deve ser um comando sem espaços.", "validation");
+  }
+  const workspaceEnv = env.MOAH_REVIEW_WORKSPACE;
+  const workspace = workspaceEnv === undefined ? review.workspace : workspaceEnv;
+  if (workspace !== null && !workspace.startsWith("/")) {
+    throw new AppError("MOAH_REVIEW_WORKSPACE deve ser um caminho absoluto.", "validation");
+  }
+  const timeoutEnv = env.MOAH_REVIEW_TIMEOUT_MS;
+  if (timeoutEnv === undefined) {
+    return { comando, workspace, timeoutMs: review.timeoutMs };
+  }
+  if (!/^\d+$/.test(timeoutEnv)) {
+    throw new AppError("MOAH_REVIEW_TIMEOUT_MS deve ser um inteiro em milissegundos.", "validation");
+  }
+  const timeoutMs = Number(timeoutEnv);
+  if (timeoutMs < 50 || timeoutMs > 3_600_000) {
+    throw new AppError("MOAH_REVIEW_TIMEOUT_MS fica entre 50 e 3600000.", "validation");
+  }
+  return { comando, workspace, timeoutMs };
 }
 
 export function defaultYogurt(): YogurtConfig {
@@ -160,6 +201,34 @@ function parseYogurt(value: unknown): YogurtConfig {
     throw new AppError("yogurt.timeoutMs deve ser um inteiro entre 1000 e 120000.", "validation");
   }
   return { habilitado: record.habilitado, socket, timeoutMs };
+}
+
+function parseReview(value: unknown): ReviewConfig {
+  if (value === undefined) {
+    return defaultReview();
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new AppError("review deve ser um objeto.", "validation");
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== "comando" && key !== "workspace" && key !== "timeoutMs") {
+      throw new AppError(`Chave de review desconhecida: ${key}.`, "validation");
+    }
+  }
+  const comando = record.comando === undefined ? "cursor" : record.comando;
+  if (typeof comando !== "string" || comando.trim() === "" || /\s/.test(comando)) {
+    throw new AppError("review.comando deve ser um comando sem espaços.", "validation");
+  }
+  const workspace = record.workspace === undefined || record.workspace === null ? null : record.workspace;
+  if (workspace !== null && (typeof workspace !== "string" || !workspace.startsWith("/"))) {
+    throw new AppError("review.workspace deve ser um caminho absoluto ou null.", "validation");
+  }
+  const timeoutMs = record.timeoutMs === undefined ? 900_000 : record.timeoutMs;
+  if (typeof timeoutMs !== "number" || !Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 3_600_000) {
+    throw new AppError("review.timeoutMs deve ser um inteiro entre 1000 e 3600000.", "validation");
+  }
+  return { comando, workspace, timeoutMs };
 }
 
 function emptyStorage(): StorageConfig {

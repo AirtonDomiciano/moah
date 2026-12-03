@@ -6,7 +6,7 @@ O coordenador propõe uma operação tipada. A política avalia agente, domínio
 | --- | --- |
 | Abrir RetaguardaWeb ou front e back da Aluai | Resolver catálogo e executar pelo adaptador do launcher com escopo explícito |
 | Consultar e-mail IMEX | Usar conta e domínio autorizados com integração de leitura |
-| Revisar US | Buscar contexto autorizado e delegar ao bot de review |
+| Revisar US | A CLI delega a análise ao Cursor Agent em modo ask, depois da pré-checagem. Publicar continua ação própria. [ADR 0021](../decisoes/0021-delegacao-de-review-imex.md) |
 | Publicar resultado no Azure | Tratar publicação como ação própria, com destino e conteúdo revisáveis |
 | Delegar para CTO IMEX ou ALUAI | Encaminhar só dados do domínio e recolher resumo com referências |
 | Estudar inglês | Chamar PRAN após aceite e recolher resumo do estudo |
