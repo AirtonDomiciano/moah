@@ -5,7 +5,7 @@ Estes SKILL.md descrevem como o futuro MOAH deverá agir. Não estão instalados
 - [Agenda e compromissos](agenda-e-compromissos/SKILL.md): acompanhamento e avisos.
 - [Memória e decisões](memoria-e-decisoes/SKILL.md): continuidade verificável.
 - [Direção de agentes](direcao-de-agentes/SKILL.md): delegação e separação por empresa.
-- [Code review IMEX](code-review-imex/SKILL.md): delegação de code review de US para o agente Cursor com acesso aos MCPs da IMEX.
+- [Code review IMEX](code-review-imex/SKILL.md): delegação de code review de US para o agente Cursor com acesso aos MCPs da IMEX. Em 03/12/2026 a ponte ainda não foi executada; o voto segue a governança, não um `WaitingForAuthor` fixo. Relato: [2026-12-03-001](../cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md).
 
 Evoluir os contratos junto com os módulos, mantendo limites explícitos. Tecnologias e configurações privadas pertencem ao runtime, fora destes arquivos públicos.
 

@@ -1,6 +1,6 @@
 # Ponto de retomada do MOAH
 
-Atualizado em 01/12/2026, horário de São Paulo.
+Atualizado em 03/12/2026, horário de São Paulo.
 
 ## Leia primeiro
 
@@ -100,6 +100,10 @@ O candidato 05, no verificador isolado, marca 8/8 na sessão 03 em 0,80 e em 0,9
 O aviso de reunião da Imex fica na fila `jobs`, no tipo `aviso_agenda`. O laço `moah voz uso --dominio imex` continua falando esses avisos quando o acompanhamento em segundo plano não está de pé. `moah reuniao acompanhar` consulta a agenda, fala pela saída padrão do PipeWire e pede `notify-send`, sem esperar o nome MOAH. Antes de falar, a ocorrência é relida: horário mudado, cancelamento, convite recusado, adiamento ou encerramento descartam o aviso. Entrega da fala não é confirmação do aviso nem participação. “Já vou entrar” adia; “já entrei” e a chamada detectada encerram só aquela ocorrência. A API do Meet não cobre quem é só convidado; a extensão local é o caminho, e ainda não foi carregada neste Debian. Prova automática: [2026-11-30-005](../cursror-dev/execucoes/2026-11-30-005-agenda-proativa-imex.md) e [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md). O JBL e a agenda real continuam em aberto. Guia: [avisos de reunião](operacao/avisos-reuniao.md).
 
 O lembrete local fica na fila `jobs` e sobrevive ao encerramento do processo, no domínio em que foi criado. A fala só sai com `voz uso` aberto nesse domínio, depois que o turno termina, na voz Faber já configurada. Com o computador desligado não há aviso. Se o prazo passou com o processo parado, a reabertura anuncia esse vencido uma vez; a recorrência não repete os ciclos perdidos e o próximo disparo conta a partir da retomada. Prova automática da fila: [2026-11-30-001](../cursror-dev/execucoes/2026-11-30-001-lembrete-persistencia.md), commit `624b5e1`. Prova automática do turno: [2026-11-30-002](../cursror-dev/execucoes/2026-11-30-002-lembrete-turno.md), commit `c411dea`. Em 30/11/2026 Airton relatou que, no JBL, o lembrete esperou a resposta terminar e foi anunciado corretamente. Cancelamento e retomada depois do reinício continuam sem relato manual.
+
+## Code review IMEX — 03/12/2026
+
+Capítulo de leitura do MOAH-019. A skill `review-us-imex` não entrou no catálogo desta conversa no workspace do MOAH, e o MCP de arquitetura também não está carregado aqui. O card 28826 já tinha review publicado em 02/12/2026; esta rodada não publicou outro nem alterou voto. O contrato do MOAH deixou de fixar `WaitingForAuthor`: o `PB-0014` decide o relatório e os gates humanos, e não o valor do voto. A ponte do runtime para o executor ainda não foi executada. Relato: [2026-12-03-001](../cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md).
 
 ## Consulta ao Yogurt
 

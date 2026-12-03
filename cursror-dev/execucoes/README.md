@@ -47,6 +47,7 @@ Esta pasta preserva relatórios sanitizados de execução. Preparar um prompt n�
 | [2026-11-30-005-agenda-proativa-imex](2026-11-30-005-agenda-proativa-imex.md) | capítulo 6 do MOAH-043 | Avisos de reuniões próximas no laço Imex; JBL em aberto |
 | [2026-12-01-001-yogurt](2026-12-01-001-yogurt.md) | MOAH-044 | Consulta local ao Yogurt por CLI e voz; soquete sintético; aplicativo ausente |
 | [2026-12-01-002-avisos-reuniao](2026-12-01-002-avisos-reuniao.md) | capítulo 7 do MOAH-043 | Avisos em segundo plano, voz e extensão do Meet; agenda real sem prova |
+| [2026-12-03-001-review-us-imex-leitura](2026-12-03-001-review-us-imex-leitura.md) | MOAH-019, leitura | Skill de review conferida sem nova publicação; ponte com o runtime ainda não executada |
 
 Para cada execução, criar YYYY-MM-DD-NNN-prompt-ID.md usando MODELO.md. Incluir prompt/versão e commit de origem, escopo, ambiente, resultado e comandos realmente executados. Repetições recebem relatório novo vinculado ao anterior.
 
