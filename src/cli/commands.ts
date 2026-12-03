@@ -24,6 +24,7 @@ import { handleGovernance } from "./governanca.js";
 import { handleRoutine } from "./rotina.js";
 import { handleAccount } from "./conta.js";
 import { handleVoice } from "./voz.js";
+import { handleYogurt } from "./yogurt.js";
 import { many, one, parseArgs, rejectUnknown } from "./parse-args.js";
 import {
   printActions,
@@ -207,6 +208,10 @@ export async function execute(argv: string[]): Promise<void> {
 
   if (command === "governanca") {
     handleGovernance(parsed, { dataDir: context.dataDir, now: context.now });
+    return;
+  }
+
+  if (await handleYogurt(parsed, context)) {
     return;
   }
 

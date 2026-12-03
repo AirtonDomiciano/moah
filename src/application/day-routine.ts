@@ -1,7 +1,10 @@
 /** Resumo falado do dia: agenda de hoje, pendências e último checkpoint do domínio da sessão. */
 
 import type { Domain } from "../domain/constants.js";
-import type { GoogleConfig } from "../infrastructure/config.js";
+import type { GoogleConfig, YogurtConfig } from "../infrastructure/config.js";
+import { defaultYogurt } from "../infrastructure/config.js";
+import type { YogurtCall } from "../infrastructure/yogurt/client.js";
+import { answerYogurtQuestion } from "./yogurt/voice.js";
 import type { LlmProvider } from "../domain/llm.js";
 import { answerAgendaQuestion } from "./agenda-voice.js";
 import { findCheckpoint, type WorkLogContext } from "./work-log.js";
@@ -20,9 +23,23 @@ export async function answerSpokenRequest(input: {
   google: GoogleConfig;
   provider: LlmProvider | null;
   fetchImpl?: typeof fetch;
+  yogurt?: YogurtConfig;
+  yogurtReader?: YogurtCall;
 }): Promise<VoiceRequestResult> {
   if (isDayRoutineRequest(input.text) && !requestsOtherDomain(input.text, input.domain)) {
     return answerDayRoutine(input);
+  }
+  const yogurt = await answerYogurtQuestion(
+    {
+      context: input.context,
+      config: input.yogurt ?? defaultYogurt(),
+      ...(input.yogurtReader ? { reader: input.yogurtReader } : {}),
+    },
+    input.domain,
+    input.text,
+  );
+  if (yogurt) {
+    return yogurt;
   }
   const agenda = await answerAgendaQuestion(input);
   return agenda ?? handleVoiceRequest(input.context, input.domain, input.text);

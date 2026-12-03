@@ -47,6 +47,19 @@ export function parseWpctl(text: string): AudioNode[] {
   return nodes;
 }
 
+/** Sink marcado como padrão. Sem id fixo de dispositivo. */
+export function defaultSink(nodes: AudioNode[]): AudioNode | null {
+  return nodes.find((node) => node.kind === "sink" && node.defaultNode) ?? null;
+}
+
+export function sinkByName(nodes: AudioNode[], fragment: string): AudioNode | null {
+  const wanted = fragment.trim().toLowerCase();
+  if (!wanted) {
+    return null;
+  }
+  return nodes.find((node) => node.kind === "sink" && node.name.toLowerCase().includes(wanted)) ?? null;
+}
+
 export function selectDevice(nodes: AudioNode[], choice: "jbl" | "camera"): { source: AudioNode; sink: AudioNode } {
   const sourceName = choice === "jbl" ? /JBL Quantum 360/i : /REDRAGON Live Camera Analog/i;
   const sinkName = choice === "jbl" ? /JBL Quantum 360/i : /HDMI/i;

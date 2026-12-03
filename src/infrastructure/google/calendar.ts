@@ -9,6 +9,12 @@ export interface CalendarEvent {
   allDay: boolean;
   /** Instante ISO do início. Dia inteiro fica sem instante. */
   start: string | null;
+  /** Instante ISO do fim. Dia inteiro fica sem instante. */
+  end: string | null;
+  link: string | null;
+  meetCode: string | null;
+  /** Convite recusado por quem consulta. Não é prova de ausência na chamada. */
+  declined: boolean;
 }
 
 export const AGENDA_QUERY_FAILURE = "Não consegui consultar a agenda.";
@@ -84,19 +90,45 @@ interface CalendarPage {
     id?: string;
     status?: string;
     summary?: string;
+    hangoutLink?: string;
     start?: { dateTime?: string; date?: string };
+    end?: { dateTime?: string; date?: string };
+    attendees?: Array<{ self?: boolean; responseStatus?: string }>;
+    conferenceData?: { entryPoints?: Array<{ entryPointType?: string; uri?: string }> };
   }>;
 }
 
 function toEvent(item: NonNullable<CalendarPage["items"]>[number], timeZone: string): CalendarEvent {
   const timed = Boolean(item.start?.dateTime);
+  const link = meetingLink(item);
   return {
     id: item.id?.trim() ?? "",
     title: item.summary?.trim() || "sem título",
     when: timed ? formatClock(item.start?.dateTime ?? "", timeZone) : "o dia inteiro",
     allDay: !timed,
     start: timed ? normalizeInstant(item.start?.dateTime ?? "") : null,
+    end: timed ? normalizeInstant(item.end?.dateTime ?? "") : null,
+    link,
+    meetCode: meetCodeFromLink(link),
+    declined: (item.attendees ?? []).some((person) => person.self === true && person.responseStatus === "declined"),
   };
+}
+
+function meetingLink(item: NonNullable<CalendarPage["items"]>[number]): string | null {
+  const hangout = item.hangoutLink?.trim();
+  if (hangout) {
+    return hangout;
+  }
+  const video = item.conferenceData?.entryPoints?.find((point) => point.entryPointType === "video" && point.uri?.trim());
+  return video?.uri?.trim() || null;
+}
+
+export function meetCodeFromLink(link: string | null): string | null {
+  if (!link) {
+    return null;
+  }
+  const found = link.match(/meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})/i);
+  return found?.[1]?.toLowerCase() ?? null;
 }
 
 function normalizeInstant(value: string): string | null {

@@ -262,6 +262,12 @@ def main() -> None:
         while args.duracao <= 0 or time.time() - inicio < args.duracao:
             buffer = None
             try:
+                from agenda_avisos import esperar_fim_da_fala, fala_em_curso, limpar_escuta, pedido_ceder
+
+                if pedido_ceder() or fala_em_curso():
+                    limpar_escuta()
+                    esperar_fim_da_fala()
+                    continue
                 captura = abrir_captura(args.origem)
                 zerar_detector(detector)
                 lembretes.entrar("espera")
@@ -291,6 +297,12 @@ def main() -> None:
                         buffer.descartar()
                     if lembretes.tem_aviso():
                         lembretes.anunciar(args.destino)
+                        continue
+                    from agenda_avisos import esperar_fim_da_fala, fala_em_curso, limpar_escuta, pedido_ceder
+
+                    if pedido_ceder() or fala_em_curso():
+                        limpar_escuta()
+                        esperar_fim_da_fala()
                         continue
                     break
                 if usar_buffer and buffer is not None:

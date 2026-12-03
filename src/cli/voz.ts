@@ -64,6 +64,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
         text: texto,
         google: config.google,
         provider: voiceProvider(config.llm),
+        yogurt: config.yogurt,
       }),
     );
     return true;

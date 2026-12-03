@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "MOAH — participação no Meet",
+  "version": "0.1.0",
+  "description": "Informa ao MOAH quando a página do Meet está em chamada. Não lê áudio, vídeo nem conversa.",
+  "permissions": ["nativeMessaging"],
+  "host_permissions": ["https://meet.google.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

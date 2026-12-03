@@ -30,6 +30,7 @@ Fale o nome, espere “Estou aqui.” e diga um pedido. Exemplos que a CLI já r
 
 - “Quais são minhas reuniões hoje?” e “quais são minhas reuniões amanhã?” — leem a agenda Google do domínio do pedido, no fuso configurado. A lista percorre as páginas da API. Horário e dia inteiro entram na fala. Agenda vazia diz que não há reuniões. Rede, falta de autorização e Calendar API desativada têm falas diferentes. Sem a conta desse domínio, a fala continua a de conta desconectada. `moah conta google estado` mostra o endereço vinculado a `imex`. `moah conta google conectar --dominio imex` reutiliza o cliente OAuth já configurado e abre o navegador para escolher a conta. Os tokens ficam fora do Git, um arquivo por domínio. A conta pessoal ainda não conecta por esse comando. O escopo da agenda continua só leitura.
 - “Que horas são?” — relógio local.
+- “Resume a última reunião.”, “o que ficou decidido na daily de hoje?”, “quais tarefas ficaram comigo?”, “quem ficou responsável por cada ação?” e “onde falaram sobre esse problema?” — leem o Yogurt local, só com `moah yogurt habilitar`. A fala é curta. Durante uma gravação de teste no mesmo headset, deixe este laço fechado. Detalhe: [yogurt](yogurt.md).
 - “Me lembra de beber água daqui a dois minutos.” — grava o lembrete na fila do domínio e avisa que ele é falado com o MOAH aberto. Com o computador desligado, não há aviso. Sem “daqui a N minutos”, não agenda. “Me lembro de …” sem esse prazo fica em silêncio.
 - “Lembrete de água daqui a 30 segundos.” — lembrete único. “Lembrete de água a cada 30 segundos.” — repete com `voz uso` aberto nesse domínio, um aviso por vez, sem recuperar atrasos. “Cancelar o lembrete de água.” encerra o pendente. Sem prazo, o pedido fica incompleto e não usa a frase de criação indisponível.
 - “Onde paramos?” — lê o checkpoint do domínio da sessão. “Onde paramos no Ledger?” restringe ao projeto. A fala traz o resumo e o próximo passo.
@@ -386,5 +387,9 @@ npm run moah -- voz escutar --habilitar sim --microfone jbl
 ```
 
 `Ctrl+C` encerra a captura.
+
+## Avisos de reunião — 01/12/2026
+
+O acompanhamento `moah reuniao acompanhar` fala a reunião da Imex sem esperar o nome. A resposta continua neste laço, depois de “MOAH”. “Já vou entrar” adia cinco minutos. “Já entrei” encerra os avisos da ocorrência e registra a participação. “Não vou participar hoje” e “encerra os avisos dessa reunião” também encerram só essa ocorrência. A própria fala do aviso pede o microfone ao detector para não virar uma nova ativação. O detalhe e o roteiro estão em [avisos de reunião](avisos-reuniao.md).
 
 Decisão: [ADR 0013](../arquitetura/decisoes/0013-voz-por-nome.md).

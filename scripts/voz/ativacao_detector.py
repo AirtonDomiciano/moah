@@ -73,6 +73,15 @@ def aguardar_ativacao(
             score_max = 0.0
             quadros = 0
             ultimo_relato = agora
+        if quadros % 16 == 0:
+            try:
+                from agenda_avisos import marcar_escuta, pedido_ceder
+
+                marcar_escuta()
+                if pedido_ceder():
+                    return False, 0.0, pico, vazio, False
+            except Exception:
+                pass
         if score < limiar or agora - aberto < arranque_s:
             if lembrete is not None and score < limiar and lembrete():
                 return False, 0.0, pico, vazio, False

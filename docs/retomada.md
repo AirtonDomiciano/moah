@@ -1,13 +1,14 @@
 # Ponto de retomada do MOAH
 
-Atualizado em 30/11/2026, horário de São Paulo.
+Atualizado em 01/12/2026, horário de São Paulo.
 
 ## Leia primeiro
 
 1. A classificação do primeiro módulo, nesta página.
-2. [Voz em operação](operacao/voz.md), para o laço e os limites do verificador.
-3. Evidências acústicas, históricas quanto ao estado do Git: [2026-11-25-003 candidato 05](../cursror-dev/execucoes/2026-11-25-003-candidato-05.md), [2026-11-25-002 sessão 05](../cursror-dev/execucoes/2026-11-25-002-sessao-05.md), [2026-11-25-001 calibração](../cursror-dev/execucoes/2026-11-25-001-verificador-calibracao.md).
-4. Dados e ONNX ficam em `~/.local/share/moah/voz` (fora do Git): `correcao/verificador.json`, `correcao/diagnostico-verificador-sessao03.json`.
+2. [Consulta ao Yogurt](operacao/yogurt.md), se o assunto for reunião gravada. O aplicativo ainda não foi instalado nesta máquina em 01/12/2026.
+3. [Voz em operação](operacao/voz.md), para o laço e os limites do verificador.
+4. Evidências acústicas, históricas quanto ao estado do Git: [2026-11-25-003 candidato 05](../cursror-dev/execucoes/2026-11-25-003-candidato-05.md), [2026-11-25-002 sessão 05](../cursror-dev/execucoes/2026-11-25-002-sessao-05.md), [2026-11-25-001 calibração](../cursror-dev/execucoes/2026-11-25-001-verificador-calibracao.md).
+5. Dados e ONNX ficam em `~/.local/share/moah/voz` (fora do Git): `correcao/verificador.json`, `correcao/diagnostico-verificador-sessao03.json`.
 
 ## Primeiro módulo — rotina com voz
 
@@ -26,6 +27,7 @@ Teste automático e relato no JBL são evidências diferentes. O JBL de 09/11/20
 | Rotina Imex falada (agenda, pendências e checkpoint no mesmo domínio) | parcial | `moah voz uso --dominio imex` encaminha o pedido a esse domínio. Pendência e checkpoint têm teste automático em `moah voz pedido --dominio imex`. O relato no JBL continua em aberto. A pergunta que mistura pendência, resumo e checkpoint continua recusada | não há |
 | Início do dia que junta agenda, pendências e checkpoint | implementada, aguardando validação real | `tests/day-routine.test.ts`: “como está meu dia?” no domínio `imex` lê agenda de hoje, pendências e último checkpoint, nomeia o projeto e separa vazio de falha. [2026-11-30-004](../cursror-dev/execucoes/2026-11-30-004-resumo-rotina-imex.md) | não há |
 | Avisos proativos da agenda Imex | implementada, aguardando validação real | `tests/agenda-notices.test.ts`: início, hora cheia, evento novo, horário alterado, cancelamento, recorrência, reinício, virada do dia, falha de rede e descoberta tardia, com relógio e HTTP simulados. [2026-11-30-005](../cursror-dev/execucoes/2026-11-30-005-agenda-proativa-imex.md) | não há |
+| Avisos de reunião com participação e voz | implementada no teste automático; agenda real, JBL, notify-send e extensão do Meet sem prova | `tests/meeting-notices.test.ts` e `tests/agenda-notices.test.ts`. Relato [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md) | não há |
 
 A agenda sintética (`moah agenda`, ADR 0011) é outra fonte. Ela tem teste em `tests/rotina.test.ts` e não lê o Google.
 
@@ -41,7 +43,8 @@ Os capítulos, as dependências e o aceite observável estão em [MOAH-043](../i
 4. Ouvir no JBL a consulta de pendência e de checkpoint no domínio `imex`. O teste automático dessa frase e de `voz pedido --dominio imex` está em [2026-11-30-003](../cursror-dev/execucoes/2026-11-30-003-pendencias-checkpoint-voz.md).
 5. Ouvir no JBL “como está meu dia?” no domínio `imex`. O teste automático está em [2026-11-30-004](../cursror-dev/execucoes/2026-11-30-004-resumo-rotina-imex.md). A mistura de pendência, resumo e checkpoint continua recusada.
 6. Ouvir no JBL o aviso proativo de uma reunião da Imex, com o laço aberto. O teste automático está em [2026-11-30-005](../cursror-dev/execucoes/2026-11-30-005-agenda-proativa-imex.md).
-7. Fechar o aceite acústico à parte: `validado` segue `false`, o modo produção recusa a confirmação acústica, e MOAH-040 continua observação. O módulo de rotina pode ser usado em modo teste enquanto isso, e o modo teste não é aceite do verificador.
+7. Ouvir no Debian o aviso em segundo plano de um evento de teste, responder por voz e, se a extensão estiver carregada, entrar na chamada. O teste automático está em [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md). A conta Google da Imex e a extensão do Meet continuam passos externos.
+8. Fechar o aceite acústico à parte: `validado` segue `false`, o modo produção recusa a confirmação acústica, e MOAH-040 continua observação. O módulo de rotina pode ser usado em modo teste enquanto isso, e o modo teste não é aceite do verificador.
 
 ## Estado atual (código)
 
@@ -94,9 +97,17 @@ A fala do laço é a Piper Faber, gravada em `~/.config/moah/config.json` (`voz.
 
 O candidato 05, no verificador isolado, marca 8/8 na sessão 03 em 0,80 e em 0,95 (tomada 08 sobe de 0,120 para 0,9999). No pipeline completo o detector experimental não dispara na tomada 08, então a confirmação fica 7/8. Nos negativos de ajuste, em 0,95, as parecidas sobem de 4/28 para 9/28 no modelo isolado e de 3/28 para 6/28 no pipeline. Saudação e conversa continuam em 0. Música isolada passa de 6/8 para 7/8; no pipeline cai de 2/8 para 0/8. Ambiente isolado passa de 3/8 para 2/8; no pipeline permanece 1/8. Detalhe: [2026-11-25-003](../cursror-dev/execucoes/2026-11-25-003-candidato-05.md). O aumento de parecidas impede o aceite do limiar. A sessão 04 e os `prova-*` continuam fora.
 
-O aviso de reunião da Imex também fica na fila `jobs`, no tipo `aviso_agenda`, e usa a mesma espera de turno. A consulta ao Google acontece ao abrir o laço `imex` e depois de hora em hora. O cache do dia fica fora do Git. Uma alteração entre essas consultas pode passar despercebida. Com o laço fechado ou o computador desligado, não há fala. Prova automática: [2026-11-30-005](../cursror-dev/execucoes/2026-11-30-005-agenda-proativa-imex.md). O JBL desse aviso continua em aberto.
+O aviso de reunião da Imex fica na fila `jobs`, no tipo `aviso_agenda`. O laço `moah voz uso --dominio imex` continua falando esses avisos quando o acompanhamento em segundo plano não está de pé. `moah reuniao acompanhar` consulta a agenda, fala pela saída padrão do PipeWire e pede `notify-send`, sem esperar o nome MOAH. Antes de falar, a ocorrência é relida: horário mudado, cancelamento, convite recusado, adiamento ou encerramento descartam o aviso. Entrega da fala não é confirmação do aviso nem participação. “Já vou entrar” adia; “já entrei” e a chamada detectada encerram só aquela ocorrência. A API do Meet não cobre quem é só convidado; a extensão local é o caminho, e ainda não foi carregada neste Debian. Prova automática: [2026-11-30-005](../cursror-dev/execucoes/2026-11-30-005-agenda-proativa-imex.md) e [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md). O JBL e a agenda real continuam em aberto. Guia: [avisos de reunião](operacao/avisos-reuniao.md).
 
 O lembrete local fica na fila `jobs` e sobrevive ao encerramento do processo, no domínio em que foi criado. A fala só sai com `voz uso` aberto nesse domínio, depois que o turno termina, na voz Faber já configurada. Com o computador desligado não há aviso. Se o prazo passou com o processo parado, a reabertura anuncia esse vencido uma vez; a recorrência não repete os ciclos perdidos e o próximo disparo conta a partir da retomada. Prova automática da fila: [2026-11-30-001](../cursror-dev/execucoes/2026-11-30-001-lembrete-persistencia.md), commit `624b5e1`. Prova automática do turno: [2026-11-30-002](../cursror-dev/execucoes/2026-11-30-002-lembrete-turno.md), commit `c411dea`. Em 30/11/2026 Airton relatou que, no JBL, o lembrete esperou a resposta terminar e foi anunciado corretamente. Cancelamento e retomada depois do reinício continuam sem relato manual.
+
+## Consulta ao Yogurt
+
+Implementada em 01/12/2026, à parte do módulo de rotina. A CLI e a voz leem reuniões, notas e transcrição pelo soquete local do Yogurt. O resumo usado é o que o Yogurt já escreveu. A extração de decisão e ação é local e não chama modelo remoto. A pendência só entra com domínio explícito. A gravação continua manual. O teste automático está em `tests/yogurt.test.ts` e no relato [2026-12-01-001](../cursror-dev/execucoes/2026-12-01-001-yogurt.md). Nesta data o aplicativo não estava instalado, então não há reunião real nem medida no JBL. Guia: [yogurt](operacao/yogurt.md).
+
+## Avisos de reunião — 01/12/2026
+
+O capítulo 6 avisava 10 e 2 minutos só com o laço aberto e descartava a reunião depois do início. O pedido de 01/12 pede aviso espontâneo, pergunta no começo, pergunta aos 5 minutos, repetição configurável e encerramento quando Airton entra ou diz que não vai. Isso está no teste automático, sem commit. A fala no JBL, o `notify-send` nesta sessão e a extensão no Chrome não foram exercitados. Próximo passo: criar um evento de teste na agenda Imex para daqui a alguns minutos e seguir o roteiro de [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md).
 
 ## Git
 

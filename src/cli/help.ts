@@ -22,6 +22,10 @@ Comandos:
   moah agenda adiar --lembrete <id> --ate <instante ISO>
   moah reuniao importar --arquivo <transcricao.txt>
   moah reuniao ver --id <reu_> --dominio <domínio>
+  moah reuniao acompanhar
+  moah reuniao participacao --codigo <abc-defg-hij> --estado preparacao|aguardando|chamada|saida --instante <ISO>
+  moah reuniao servico instalar
+  moah reuniao detector instalar --extensao <id>
   moah voz estado|simular --roteiro <json-simulacao>
   moah conta google conectar --dominio imex
   moah conta google estado
@@ -31,6 +35,12 @@ Comandos:
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
   moah voz avisos --dominio imex
   moah voz aviso --id <job> --resultado entregue|falha|descartado [--erro <texto>]
+  moah yogurt estado|habilitar|desabilitar
+  moah yogurt listar [--de AAAA-MM-DD] [--ate AAAA-MM-DD] [--texto <assunto>]
+  moah yogurt buscar --texto <assunto>
+  moah yogurt ver|resumo|acoes|transcricao --id <id> | --ultima sim | --data AAAA-MM-DD [--texto <assunto>]
+  moah yogurt transcricao --id <id> [--arquivo <caminho absoluto fora do repositório>]
+  moah yogurt registrar --id <id> --indice <n> --dominio pessoal|imex|aluai
   moah voz ouvir --voz espeak|faber|cadu|jeff|edresson|tugao [--microfone jbl|camera]
   moah voz hardware --habilitar sim [--microfone jbl|camera]
   moah voz escutar --habilitar sim [--microfone jbl|camera] [--modelo /caminho/modelo.onnx] [--limiar 0.5] [--diagnostico sim] [--salvar-wavs sim] [--depurar sim] [--depurar-porta 5678] [--pedido 8] [--espera 4] [--silencio 0.7] [--pico-fala 200] [--arranque 1.7] [--confirmar-ativacao acustico|stt|sim|nao] [--modo-verificador producao|manual|teste] [--verificador /caminho/verificador.onnx] [--limiar-verificador 0.95] [--gravar-diagnostico sim]
@@ -82,7 +92,13 @@ Arquivos:
   O arquivo antigo contas/google.json permanece sem vínculo. A conexão pessoal ainda não está disponível.
   storage opcional: volume.mount, volume.uuid, volume.label, documentsDir, derivedDir, backupDir
   agenda opcional: quietStart e quietEnd em HH:mm; omissão usa 22:00–07:00
-  agenda.avisos opcional: habilitado (omissão true) e antecedenciasMinutos (omissão 10 e 2)
+  agenda.avisos opcional: habilitado (omissão true), antecedenciasMinutos (omissão 10 e 2), atrasoMinutos (5), repetirMinutos (5), limiteRepeticoes (3) e janelaMinutos (45)
+  voz.saida opcional: trecho do nome da saída de áudio. Omissão usa o sink padrão do PipeWire. Não use o id numérico.
+  moah reuniao acompanhar fala os avisos da Imex sem esperar o nome MOAH. moah reuniao servico instalar grava a unidade de usuário e não a inicia.
+  A extensão extensao/meet-participacao informa chamada ativa. Preparação, espera e aba aberta não contam como entrada.
+  yogurt opcional: habilitado (omissão false), socket absoluto ou null, timeoutMs entre 1000 e 120000.
+  Sem habilitado, a CLI não abre o socket. O socket padrão é $XDG_CONFIG_HOME/Yogurt/mcp.sock, ou ~/.config/Yogurt/mcp.sock.
+  A consulta lê reuniões locais. Ela não inicia gravação e não envia transcrição a modelo remoto.
   O laço imex consulta a agenda ao iniciar e depois a cada hora. Os avisos saem da fila local.
   Uma mudança feita entre duas consultas pode passar despercebida. Com o MOAH parado ou o computador desligado, não há fala.
   O volume só é aceito depois da verificação de montagem e UUID. Pasta existente não confirma o SSD.

@@ -254,6 +254,34 @@ export function updatePendingLocalReminder(
 
 export const AGENDA_NOTICE_KIND = "aviso_agenda";
 
+/** Reserva o aviso para um processo. Outro processo não fala o mesmo job enquanto a reserva vale. */
+export function reservePendingJob(
+  context: JobContext,
+  id: string,
+  kind: string,
+  untilIso: string,
+  pid: number,
+): boolean {
+  return withJobs(context.dataDir, (db) => {
+    const current = selectJob(db, id);
+    if (!current || current.kind !== kind || current.state !== "pendente") {
+      return false;
+    }
+    const until = Date.parse(String(current.payload.reservaAte ?? ""));
+    if (Number.isFinite(until) && until > context.now().getTime()) {
+      return false;
+    }
+    const now = context.now().toISOString();
+    const payload = { ...current.payload, reservaAte: untilIso, reservaPid: pid };
+    const result = db
+      .prepare(
+        `UPDATE jobs SET payload_json = ?, updated_at = ? WHERE id = ? AND kind = ? AND state = 'pendente'`,
+      )
+      .run(JSON.stringify(payload), now, id, kind);
+    return Number(result.changes) === 1;
+  });
+}
+
 export function replacePendingJobPayload(
   context: JobContext,
   id: string,

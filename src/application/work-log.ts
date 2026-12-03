@@ -44,6 +44,10 @@ export function findCheckpoint(context: WorkLogContext, query: CheckpointQuery):
   return withDatabase(context.dataDir, (db) => repo.latestCheckpoint(db, query));
 }
 
+export function findRecordByRef(context: WorkLogContext, ref: string): WorkRecord | null {
+  return withDatabase(context.dataDir, (db) => repo.findRecordByRef(db, ref));
+}
+
 export function listKnownProjects(context: WorkLogContext, domain: Domain): string[] {
   return withDatabase(context.dataDir, (db) => repo.listKnownProjects(db, domain));
 }

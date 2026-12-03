@@ -129,6 +129,17 @@ export function listActions(db: DatabaseSync, query: ActionQuery): ActionView[] 
   });
 }
 
+export function findRecordByRef(db: DatabaseSync, ref: string): WorkRecord | null {
+  const found = db.prepare("SELECT record_id FROM record_refs WHERE ref = ? LIMIT 1").get(ref) as
+    | { record_id?: string }
+    | undefined;
+  if (!found?.record_id) {
+    return null;
+  }
+  const rows = db.prepare("SELECT * FROM records WHERE id = ?").all(found.record_id);
+  return hydrate(db, rows)[0] ?? null;
+}
+
 export function completeAction(db: DatabaseSync, actionId: string, completedAt: string): ActionView {
   return runInTransaction(db, () => {
     const updated = db

@@ -45,6 +45,8 @@ Esta pasta preserva relatórios sanitizados de execução. Preparar um prompt n�
 | [2026-11-30-003-pendencias-checkpoint-voz](2026-11-30-003-pendencias-checkpoint-voz.md) | capítulo 3 do MOAH-043 | Voz lê pendências e checkpoint no domínio imex; JBL em aberto |
 | [2026-11-30-004-resumo-rotina-imex](2026-11-30-004-resumo-rotina-imex.md) | Prompt 08 do MOAH-043 | “Como está meu dia?” reúne agenda, pendências e checkpoint; JBL em aberto |
 | [2026-11-30-005-agenda-proativa-imex](2026-11-30-005-agenda-proativa-imex.md) | capítulo 6 do MOAH-043 | Avisos de reuniões próximas no laço Imex; JBL em aberto |
+| [2026-12-01-001-yogurt](2026-12-01-001-yogurt.md) | MOAH-044 | Consulta local ao Yogurt por CLI e voz; soquete sintético; aplicativo ausente |
+| [2026-12-01-002-avisos-reuniao](2026-12-01-002-avisos-reuniao.md) | capítulo 7 do MOAH-043 | Avisos em segundo plano, voz e extensão do Meet; agenda real sem prova |
 
 Para cada execução, criar YYYY-MM-DD-NNN-prompt-ID.md usando MODELO.md. Incluir prompt/versão e commit de origem, escopo, ambiente, resultado e comandos realmente executados. Repetições recebem relatório novo vinculado ao anterior.
 

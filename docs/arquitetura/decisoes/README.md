@@ -22,6 +22,8 @@ Decisões de desenvolvimento do MOAH ficam nesta pasta; ideias e preferências c
 | [0016](0016-consulta-falada-de-rotina.md) | Voz lê pendências e checkpoint no domínio da sessão | Aceita no teste automático; JBL da consulta em aberto |
 | [0017](0017-resumo-falado-do-dia.md) | “Como está meu dia?” reúne agenda, pendências e checkpoint | Aceita no teste automático; JBL em aberto |
 | [0018](0018-avisos-proativos-da-agenda.md) | Avisos de reuniões próximas no laço Imex, pela fila local | Aceita no teste automático; JBL em aberto |
+| [0019](0019-consulta-yogurt.md) | Consulta local das reuniões do Yogurt, só leitura | Aceita no teste automático; aplicativo ainda não instalado |
+| [0020](0020-participacao-na-reuniao.md) | Avisos de reunião em segundo plano e participação por voz ou página do Meet | Aceita no teste automático; agenda real, JBL e extensão sem prova |
 
 ## Processo
 

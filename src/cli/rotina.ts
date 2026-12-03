@@ -1,5 +1,7 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { listEvents, snoozeReminder, syncSyntheticCalendar, tickReminders, type CalendarEventInput } from "../application/calendar.js";
 import { enqueueJob } from "../application/jobs.js";
 import { importTranscript, readMeeting } from "../application/meetings.js";
@@ -30,7 +32,7 @@ export async function handleRoutine(
     return true;
   }
   if (command === "reuniao") {
-    handleMeeting(parsed, context);
+    await handleMeeting(parsed, context);
     return true;
   }
   return false;
@@ -183,17 +185,17 @@ function handleAgenda(
   throw new AppError("Uso: moah agenda sincronizar|tick|adiar|listar.", "validation");
 }
 
-function handleMeeting(
+async function handleMeeting(
   parsed: ParsedArgs,
-  context: { dataDir: string; now: () => Date; config: AppConfig },
-): void {
+  context: { dataDir: string; now: () => Date; timeZone: string; config: AppConfig },
+): Promise<void> {
   const action = parsed.positionals[1];
   const meetingContext = {
     dataDir: context.dataDir,
     now: context.now,
     documentsDir: context.config.storage.documentsDir,
   };
-  if (context.config.storage.volume) {
+  if ((action === "importar" || action === "ver") && context.config.storage.volume) {
     const check = verifyConfiguredVolume(context.config);
     if (!check?.ok) {
       throw new AppError(check?.diagnosis ?? "Volume de documentos não confirmado.", "validation");
@@ -232,7 +234,110 @@ function handleMeeting(
     });
     return;
   }
-  throw new AppError("Uso: moah reuniao importar|ver. A análise real fica pendente até um modelo autorizado.", "validation");
+  if (action === "acompanhar") {
+    rejectUnknown(parsed.options, ["uma"]);
+    const { runMeetingCompanion } = await import("../application/meeting-companion.js");
+    const once = one(parsed.options, "uma") === "sim";
+    try {
+      await runMeetingCompanion({
+        dataDir: context.dataDir,
+        timeZone: context.timeZone,
+        google: context.config.google,
+        avisos: context.config.agenda.avisos,
+        voz: context.config.voz,
+        now: context.now,
+        once,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "O acompanhamento não iniciou.";
+      throw new AppError(message, "conflict");
+    }
+    printJson({ acompanhamento: once ? "uma" : "encerrado" });
+    return;
+  }
+  if (action === "participacao") {
+    rejectUnknown(parsed.options, ["codigo", "estado", "instante"]);
+    const codigo = one(parsed.options, "codigo");
+    const estado = one(parsed.options, "estado");
+    const instante = one(parsed.options, "instante");
+    if (!codigo || !estado || !instante) {
+      throw new AppError("Uso: moah reuniao participacao --codigo abc-defg-hij --estado chamada --instante <ISO>.", "validation");
+    }
+    const { recordMeetSignal, validateSignalMessage } = await import("../application/meeting-followup.js");
+    const now = context.now();
+    const valid = validateSignalMessage(
+      { versao: 1, origem: "meet-participacao", codigo, estado, instante },
+      now,
+    );
+    if (!valid) {
+      throw new AppError("Sinal de participação rejeitado. Código, estado ou instante não conferem.", "validation");
+    }
+    printJson(recordMeetSignal(context.dataDir, valid, now));
+    return;
+  }
+  if (action === "servico" && parsed.positionals[2] === "instalar") {
+    rejectUnknown(parsed.options, []);
+    printJson(installUserService());
+    return;
+  }
+  if (action === "detector" && parsed.positionals[2] === "instalar") {
+    rejectUnknown(parsed.options, ["extensao"]);
+    const extension = one(parsed.options, "extensao");
+    if (!extension || !/^[a-p]{32}$/.test(extension)) {
+      throw new AppError("Uso: moah reuniao detector instalar --extensao <id de 32 letras>.", "validation");
+    }
+    printJson(installNativeHost(extension));
+    return;
+  }
+  throw new AppError(
+    "Uso: moah reuniao importar|ver|acompanhar|participacao|servico instalar|detector instalar.",
+    "validation",
+  );
+}
+
+function installUserService(): { unidade: string; iniciado: false } {
+  const unitDir = path.join(os.homedir(), ".config", "systemd", "user");
+  fs.mkdirSync(unitDir, { recursive: true, mode: 0o700 });
+  const node = process.execPath;
+  const main = fileURLToPath(new URL("./main.js", import.meta.url));
+  const unit = `[Unit]
+Description=MOAH avisos de reunião da Imex
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=${node} --disable-warning=ExperimentalWarning ${main} reuniao acompanhar
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+`;
+  const file = path.join(unitDir, "moah-reunioes.service");
+  fs.writeFileSync(file, unit, { mode: 0o644 });
+  return { unidade: file, iniciado: false };
+}
+
+function installNativeHost(extensionId: string): { manifesto: string; anfitriao: string } {
+  const host = fileURLToPath(new URL("../../../scripts/voz/meet_anfitriao.py", import.meta.url));
+  const manifest = {
+    name: "br.dev.moah.meet",
+    description: "Avisa o MOAH quando o Google Meet entra em chamada",
+    path: host,
+    type: "stdio",
+    allowed_origins: [`chrome-extension://${extensionId}/`],
+  };
+  const dirs = ["google-chrome", "chromium", "google-chrome-unstable"].map((name) =>
+    path.join(os.homedir(), ".config", name, "NativeMessagingHosts"),
+  );
+  let written = "";
+  for (const dir of dirs) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, "br.dev.moah.meet.json");
+    fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+    written = file;
+  }
+  return { manifesto: written, anfitriao: host };
 }
 
 function verifyConfiguredVolume(config: AppConfig): ReturnType<typeof checkVolume> | null {

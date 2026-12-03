@@ -101,7 +101,7 @@ Uma ação com responsável e prazo usa `descricao ;; responsavel=Nome ;; prazo=
 
 ### Limitações desta CLI
 
-- A conversa por texto cobre pendências, resumo de uma data explícita e último checkpoint. Ela não edita, não apaga e não conclui registros. A voz acrescenta relógio, lembrete local e leitura da agenda Google; o detalhe está na [retomada](docs/retomada.md).
+- A conversa por texto cobre pendências, resumo de uma data explícita e último checkpoint. Ela não edita, não apaga e não conclui registros. A voz acrescenta relógio, lembrete local, leitura da agenda Google e, com `yogurt.habilitado`, consulta de reuniões gravadas no Yogurt. O detalhe está na [retomada](docs/retomada.md) e em [docs/operacao/yogurt.md](docs/operacao/yogurt.md).
 - Reunião registrada na CLI é relato do usuário. A leitura da agenda lista eventos; ela não infere presença nem decisões.
 - O resumo do dia agrupa os registros daquele dia civil e mostra o estado atual das ações.
 - Origem aceita: `user_report`. Agente aceito: `manual`.

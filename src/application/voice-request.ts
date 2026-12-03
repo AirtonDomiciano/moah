@@ -10,6 +10,7 @@ import {
   REMINDER_INCOMPLETE_SPEECH,
   REMINDER_PERSISTED_WARNING,
 } from "./reminders/index.js";
+import { applyMeetingReply } from "./meeting-followup.js";
 import { findCheckpoint, listKnownProjects, listPending, type WorkLogContext } from "./work-log.js";
 
 export const VOICE_UNAVAILABLE_SPEECH = "Essa capacidade ainda está indisponível.";
@@ -134,6 +135,10 @@ export function resolveVoiceIntent(context: WorkLogContext, domain: Domain, text
   const clock = clockSpeech(text, context.now(), context.timeZone);
   if (clock) {
     return { kind: "local", terminal: `${clock} (${context.timeZone})`, speak: clock };
+  }
+  const meetingReply = applyMeetingReply(context.dataDir, text, context.now(), 15);
+  if (meetingReply) {
+    return { kind: "local", terminal: meetingReply.speak, speak: meetingReply.speak };
   }
   const change = parseReminderChange(text);
   if (change?.kind === "cancel-incomplete") {

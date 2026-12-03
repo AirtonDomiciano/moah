@@ -15,6 +15,14 @@ export interface StorageConfig {
 export interface AgendaNoticeConfig {
   habilitado: boolean;
   antecedenciasMinutos: number[];
+  /** Minutos depois do início para perguntar se já entrou. Omissão: 5. */
+  atrasoMinutos?: number;
+  /** Intervalo dos avisos sem resposta, em minutos. Omissão: 5. */
+  repetirMinutos?: number;
+  /** Quantos avisos sem resposta depois do atraso. Omissão: 3. */
+  limiteRepeticoes?: number;
+  /** Duração usada quando o evento não traz o fim. Omissão: 45. */
+  janelaMinutos?: number;
 }
 
 export interface AgendaConfig {
@@ -29,12 +37,20 @@ export type VoiceSynthesis = (typeof VOICE_SYNTHESIS)[number];
 
 export interface VoiceConfig {
   sintese: VoiceSynthesis;
+  /** Trecho do nome do dispositivo de saída. Omissão: o sink padrão do PipeWire. */
+  saida: string | null;
 }
 
 export interface GoogleConfig {
   clientId: string | null;
   clientSecret: string | null;
   calendarios: Partial<Record<Domain, string>>;
+}
+
+export interface YogurtConfig {
+  habilitado: boolean;
+  socket: string | null;
+  timeoutMs: number;
 }
 
 export interface AppConfig {
@@ -44,6 +60,7 @@ export interface AppConfig {
   agenda: AgendaConfig;
   voz: VoiceConfig;
   google: GoogleConfig;
+  yogurt: YogurtConfig;
 }
 
 export function loadConfig(configDir: string): AppConfig {
@@ -56,6 +73,7 @@ export function loadConfig(configDir: string): AppConfig {
       agenda: defaultAgenda(),
       voz: defaultVoice(),
       google: defaultGoogle(),
+      yogurt: defaultYogurt(),
     };
   }
   let parsed: unknown;
@@ -69,7 +87,15 @@ export function loadConfig(configDir: string): AppConfig {
   }
   const record = parsed as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (key !== "timezone" && key !== "llm" && key !== "storage" && key !== "agenda" && key !== "voz" && key !== "google") {
+    if (
+      key !== "timezone" &&
+      key !== "llm" &&
+      key !== "storage" &&
+      key !== "agenda" &&
+      key !== "voz" &&
+      key !== "google" &&
+      key !== "yogurt"
+    ) {
       throw new AppError(`Chave de configuração desconhecida: ${key}.`, "validation");
     }
   }
@@ -86,7 +112,54 @@ export function loadConfig(configDir: string): AppConfig {
     agenda: parseAgenda(record.agenda),
     voz: parseVoice(record.voz),
     google: parseGoogle(record.google),
+    yogurt: parseYogurt(record.yogurt),
   };
+}
+
+export function defaultYogurt(): YogurtConfig {
+  return { habilitado: false, socket: null, timeoutMs: 15_000 };
+}
+
+export function writeYogurtConfig(configDir: string, yogurt: YogurtConfig): void {
+  const file = path.join(configDir, "config.json");
+  const current = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>) : {};
+  if (typeof current !== "object" || current === null || Array.isArray(current)) {
+    throw new AppError(`Configuração inválida em ${file}.`, "validation");
+  }
+  current.yogurt = {
+    habilitado: yogurt.habilitado,
+    socket: yogurt.socket,
+    timeoutMs: yogurt.timeoutMs,
+  };
+  fs.mkdirSync(configDir, { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`);
+}
+
+function parseYogurt(value: unknown): YogurtConfig {
+  if (value === undefined) {
+    return defaultYogurt();
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new AppError("yogurt deve ser um objeto.", "validation");
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== "habilitado" && key !== "socket" && key !== "timeoutMs") {
+      throw new AppError(`Chave de yogurt desconhecida: ${key}.`, "validation");
+    }
+  }
+  if (typeof record.habilitado !== "boolean") {
+    throw new AppError("yogurt.habilitado deve ser true ou false.", "validation");
+  }
+  const socket = record.socket === undefined || record.socket === null ? null : record.socket;
+  if (socket !== null && (typeof socket !== "string" || !socket.startsWith("/"))) {
+    throw new AppError("yogurt.socket deve ser um caminho absoluto ou null.", "validation");
+  }
+  const timeoutMs = record.timeoutMs === undefined ? 15_000 : record.timeoutMs;
+  if (typeof timeoutMs !== "number" || !Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 120_000) {
+    throw new AppError("yogurt.timeoutMs deve ser um inteiro entre 1000 e 120000.", "validation");
+  }
+  return { habilitado: record.habilitado, socket, timeoutMs };
 }
 
 function emptyStorage(): StorageConfig {
@@ -98,11 +171,18 @@ function defaultAgenda(): AgendaConfig {
 }
 
 function defaultNotices(): AgendaNoticeConfig {
-  return { habilitado: true, antecedenciasMinutos: [10, 2] };
+  return {
+    habilitado: true,
+    antecedenciasMinutos: [10, 2],
+    atrasoMinutos: 5,
+    repetirMinutos: 5,
+    limiteRepeticoes: 3,
+    janelaMinutos: 45,
+  };
 }
 
 function defaultVoice(): VoiceConfig {
-  return { sintese: "faber" };
+  return { sintese: "faber", saida: null };
 }
 
 function defaultGoogle(): GoogleConfig {
@@ -169,7 +249,7 @@ function parseVoice(value: unknown): VoiceConfig {
   }
   const record = value as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (key !== "sintese") {
+    if (key !== "sintese" && key !== "saida") {
       throw new AppError(`Chave de voz desconhecida: ${key}.`, "validation");
     }
   }
@@ -177,7 +257,14 @@ function parseVoice(value: unknown): VoiceConfig {
   if (typeof sintese !== "string" || !VOICE_SYNTHESIS.includes(sintese as VoiceSynthesis)) {
     throw new AppError("voz.sintese deve ser espeak, faber, cadu, jeff, edresson ou tugao.", "validation");
   }
-  return { sintese: sintese as VoiceSynthesis };
+  const saida = record.saida === undefined || record.saida === null ? null : record.saida;
+  if (saida !== null && (typeof saida !== "string" || saida.trim() === "")) {
+    throw new AppError("voz.saida deve ser um trecho do nome do dispositivo.", "validation");
+  }
+  if (typeof saida === "string" && /^\d+$/.test(saida.trim())) {
+    throw new AppError("voz.saida usa o nome do dispositivo. O id numérico muda e não entra na configuração.", "validation");
+  }
+  return { sintese: sintese as VoiceSynthesis, saida: typeof saida === "string" ? saida.trim() : null };
 }
 
 function parseStorage(value: unknown): StorageConfig {
@@ -266,8 +353,16 @@ function parseNotices(value: unknown): AgendaNoticeConfig {
     throw new AppError("agenda.avisos deve ser um objeto.", "validation");
   }
   const record = value as Record<string, unknown>;
+  const conhecidas = new Set([
+    "habilitado",
+    "antecedenciasMinutos",
+    "atrasoMinutos",
+    "repetirMinutos",
+    "limiteRepeticoes",
+    "janelaMinutos",
+  ]);
   for (const key of Object.keys(record)) {
-    if (key !== "habilitado" && key !== "antecedenciasMinutos") {
+    if (!conhecidas.has(key)) {
       throw new AppError(`Chave de agenda.avisos desconhecida: ${key}.`, "validation");
     }
   }
@@ -289,7 +384,34 @@ function parseNotices(value: unknown): AgendaNoticeConfig {
     }
     vistos.add(item);
   }
-  return { habilitado, antecedenciasMinutos: minutos as number[] };
+  return {
+    habilitado,
+    antecedenciasMinutos: minutos as number[],
+    atrasoMinutos: minuteField(record.atrasoMinutos, "atrasoMinutos", 5),
+    repetirMinutos: minuteField(record.repetirMinutos, "repetirMinutos", 5),
+    limiteRepeticoes: countField(record.limiteRepeticoes, 3),
+    janelaMinutos: minuteField(record.janelaMinutos, "janelaMinutos", 45),
+  };
+}
+
+function minuteField(value: unknown, name: string, fallback: number): number {
+  if (value === undefined) {
+    return fallback;
+  }
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 24 * 60) {
+    throw new AppError(`agenda.avisos.${name} aceita minutos inteiros entre 1 e 1440.`, "validation");
+  }
+  return value as number;
+}
+
+function countField(value: unknown, fallback: number): number {
+  if (value === undefined) {
+    return fallback;
+  }
+  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 20) {
+    throw new AppError("agenda.avisos.limiteRepeticoes aceita um inteiro de 0 a 20.", "validation");
+  }
+  return value as number;
 }
 
 function clock(value: unknown, name: string): string {

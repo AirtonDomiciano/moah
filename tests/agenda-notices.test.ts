@@ -41,9 +41,10 @@ test("o laço Imex agenda no início, atualiza na hora e não consulta a cada mi
     assert.equal(primeiro.consultou, true);
     assert.equal(primeiro.stale, false);
     assert.equal(primeiro.dia, DIA);
-    assert.equal(avisos(workspace.dataDir).length, 2);
+    assert.equal(avisos(workspace.dataDir).length, 4);
     assert.deepEqual(
       avisos(workspace.dataDir)
+        .filter((job) => job.payload.modo === "antecedencia")
         .map((job) => Number(job.payload.antecedenciaMinutos))
         .sort((left, right) => left - right),
       [2, 10],
@@ -64,8 +65,8 @@ test("o laço Imex agenda no início, atualiza na hora e não consulta a cada mi
     });
     assert.equal(hora.consultou, true);
     assert.equal(chamadas.length, 2);
-    assert.equal(avisos(workspace.dataDir).length, 4);
-    assert.equal(avisos(workspace.dataDir).filter((job) => job.payload.eventId === "daily-1").length, 2);
+    assert.equal(avisos(workspace.dataDir).length, 8);
+    assert.equal(avisos(workspace.dataDir).filter((job) => job.payload.eventId === "daily-1").length, 4);
   } finally {
     workspace.cleanup();
   }
@@ -81,11 +82,11 @@ test("alteração, cancelamento, recorrência e reinício não duplicam avisos",
     conectar(workspace.dataDir);
     await sincronizar(workspace.dataDir, INICIO, async () => json({ items }));
     const antes = avisos(workspace.dataDir);
-    assert.equal(antes.length, 4);
+    assert.equal(antes.length, 8);
     assert.equal(new Set(antes.map((job) => job.payload.eventId)).size, 2);
     const deNovo = await sincronizar(workspace.dataDir, INICIO, async () => json({ items }));
     assert.equal(deNovo.consultou, false);
-    assert.equal(avisos(workspace.dataDir).length, 4);
+    assert.equal(avisos(workspace.dataDir).length, 8);
     const entregue = antes.find((job) => job.payload.eventId === "serie_1500" && job.payload.antecedenciaMinutos === 10);
     assert.ok(entregue);
     const fechado = settleAgendaNotice({ dataDir: workspace.dataDir, now: () => INICIO }, entregue.id, "entregue", null);
@@ -100,12 +101,12 @@ test("alteração, cancelamento, recorrência e reinício não duplicam avisos",
     ];
     await sincronizar(workspace.dataDir, new Date(INICIO.getTime() + AGENDA_REFRESH_MS + 1000), async () => json({ items }));
     const movida = avisos(workspace.dataDir).filter((job) => job.payload.eventId === "serie_1500");
-    assert.equal(movida.length, 2);
+    assert.equal(movida.length, 4);
     assert.equal(movida.every((job) => job.payload.start === "2026-11-30T16:00:00.000Z"), true);
     items = [evento("serie_1800", "2026-11-30T18:00:00.000Z", "Daily", "serie")];
     await sincronizar(workspace.dataDir, new Date(INICIO.getTime() + 2 * AGENDA_REFRESH_MS + 1000), async () => json({ items }));
     assert.equal(avisos(workspace.dataDir).some((job) => job.payload.eventId === "serie_1500"), false);
-    assert.equal(avisos(workspace.dataDir).filter((job) => job.payload.eventId === "serie_1800").length, 2);
+    assert.equal(avisos(workspace.dataDir).filter((job) => job.payload.eventId === "serie_1800").length, 4);
   } finally {
     workspace.cleanup();
   }
@@ -120,7 +121,7 @@ test("descoberta tardia emite um aviso e preserva o de 2 minutos quando ainda ca
       json({ items: [evento("curta", new Date(sete.getTime() + 7 * 60 * 1000).toISOString())] }),
     );
     const perto = avisos(workspace.dataDir);
-    assert.equal(perto.length, 2);
+    assert.equal(perto.length, 4);
     assert.equal(perto.filter((job) => job.payload.modo === "restante").length, 1);
     assert.equal(perto.filter((job) => job.payload.antecedenciaMinutos === 2).length, 1);
     assert.equal(perto.some((job) => job.payload.antecedenciaMinutos === 10), false);
@@ -129,7 +130,7 @@ test("descoberta tardia emite um aviso e preserva o de 2 minutos quando ainda ca
   }
 });
 
-test("dentro da janela de 2 minutos sai um aviso só, e reunião iniciada não é recuperada", async () => {
+test("dentro da janela de 2 minutos preserva o aviso curto, e a reunião já começada ganha o pedido de participação", async () => {
   const workspace = cliWorkspace();
   try {
     conectar(workspace.dataDir);
@@ -138,9 +139,10 @@ test("dentro da janela de 2 minutos sai um aviso só, e reunião iniciada não �
       json({ items: [evento("quase", new Date(agora.getTime() + 90 * 1000).toISOString()), evento("passada", new Date(agora.getTime() - 60 * 1000).toISOString()), eventoDia("feriado")] }),
     );
     const pendentes = avisos(workspace.dataDir);
-    assert.equal(pendentes.length, 1);
-    assert.equal(pendentes[0]?.payload.modo, "restante");
-    assert.equal(pendentes[0]?.payload.eventId, "quase");
+    assert.equal(pendentes.filter((job) => job.payload.eventId === "quase" && job.payload.modo === "restante").length, 1);
+    assert.equal(pendentes.some((job) => job.payload.eventId === "passada" && job.payload.modo === "antecedencia"), false);
+    assert.equal(pendentes.some((job) => job.payload.eventId === "passada" && job.payload.modo === "inicio"), true);
+    assert.equal(pendentes.some((job) => job.payload.eventId === "feriado"), false);
   } finally {
     workspace.cleanup();
   }
@@ -161,7 +163,7 @@ test("avisos vencidos juntos fecham numa fala e o dia seguinte expira o cache", 
       null,
     );
     assert.equal(junto.junto, 1);
-    assert.equal(avisos(workspace.dataDir).length, 0);
+    assert.equal(avisos(workspace.dataDir).length, 2);
     const arquivo = agendaCachePath(workspace.dataDir, "imex", DIA);
     assert.equal(fs.existsSync(arquivo), true);
     assert.equal(fs.statSync(arquivo).mode & 0o777, 0o600);
@@ -205,7 +207,7 @@ test("falha de rede preserva o cache do dia e não consulta de novo antes do int
     };
     assert.equal(guardado.stale, true);
     assert.equal(guardado.events[0]?.id, "daily-1");
-    assert.equal(avisos(workspace.dataDir).length, 2);
+    assert.equal(avisos(workspace.dataDir).length, 4);
     const cedo = await sincronizar(workspace.dataDir, new Date(depois.getTime() + 60 * 1000), buscar);
     assert.equal(cedo.consultou, false);
     assert.equal(cedo.notificarDesatualizada, false);
@@ -217,7 +219,7 @@ test("falha de rede preserva o cache do dia e não consulta de novo antes do int
     });
     assert.equal(retomada.stale, false);
     assert.equal(retomada.atualizada, true);
-    assert.equal(avisos(workspace.dataDir).length, 2);
+    assert.equal(avisos(workspace.dataDir).length, 4);
   } finally {
     workspace.cleanup();
   }
@@ -290,6 +292,10 @@ test("a configuração padrão é 10 e 2, e o worker não entrega o aviso", () =
     assert.deepEqual(loadConfig(workspace.configDir).agenda.avisos, {
       habilitado: false,
       antecedenciasMinutos: [15, 5],
+      atrasoMinutos: 5,
+      repetirMinutos: 5,
+      limiteRepeticoes: 3,
+      janelaMinutos: 45,
     });
     assert.throws(() => {
       fs.writeFileSync(

@@ -66,6 +66,15 @@ class CoordenacaoLembrete:
         if fase != "espera" and fase not in FASES_TURNO:
             raise ValueError(fase)
         self.fase = fase
+        pasta = diretorio_dados() / "agenda"
+        try:
+            pasta.mkdir(parents=True, exist_ok=True)
+            (pasta / "turno.json").write_text(
+                json.dumps({"fase": fase, "em": datetime.now(timezone.utc).isoformat()}),
+                encoding="utf-8",
+            )
+        except OSError:
+            return
 
     def consultar(self) -> bool:
         if self.fase != "espera" or self._reproduzindo:
@@ -560,6 +569,9 @@ def _testar_aviso_agenda() -> None:
 
 
 def _self_test() -> None:
+    import tempfile
+
+    os.environ["MOAH_DATA_DIR"] = tempfile.mkdtemp()
     assert frase_lembrete("beber água") == "Está na hora de beber água."
     assert frase_lembrete("  ") == "Está na hora de lembrete."
     agora = datetime(2026, 11, 25, 18, 0, tzinfo=timezone.utc)

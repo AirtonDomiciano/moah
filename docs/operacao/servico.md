@@ -30,6 +30,8 @@ ExecStart=/usr/bin/node /caminho/do/moah/dist/src/cli/main.js servico processar
 
 Copiar essa unidade para o systemd e habilitá-la fica para uma autorização específica.
 
+Os avisos de reunião usam outra unidade, gravada por `moah reuniao servico instalar` e não iniciada por esse comando. O uso está em [avisos de reunião](avisos-reuniao.md).
+
 ## Windows
 
 O Agendador de Tarefas pode chamar o mesmo `servico processar`. Nenhuma tarefa foi criada. A verificação de volume por `/proc/mounts` não vale no Windows; nesse SO o comando de volume falha com diagnóstico, sem criar diretório substituto.
