@@ -266,3 +266,12 @@ Data: 03/11/2026. Origem: proposta técnica depois da prova de hardware. Respons
 - **Dependências:** CLI de pendências já existente. Não depende de OAuth. A gravação é manual no Yogurt. O laço de voz só encaminha o pedido; durante a gravação de teste ele fica fechado.
 - **Aceite observável:** com uma reunião de teste no Yogurt e o acesso de leitura ligado, `moah yogurt resumo --ultima sim` e “quais tarefas ficaram comigo?” devolvem a reunião de origem. A transcrição sai na CLI ou em arquivo fora do Git. Sem resumo do Yogurt, a fala diz que ele ainda não existe. Ação sem responsável ou prazo fica `não informado`. A mesma ação não duplica pendência. Sem domínio, nada é salvo. O relatório não contém áudio nem transcrição real. Relato: [2026-12-01-001](cursror-dev/execucoes/2026-12-01-001-yogurt.md). Decisão: [ADR 0019](docs/arquitetura/decisoes/0019-consulta-yogurt.md).
 
+## MOAH-045 — Microfone pela entrada padrão do PipeWire
+
+- **Data:** 03/12/2026.
+- **Origem:** pedido explícito de Airton.
+- **Estado:** implementado na simulação. A prova no Debian com JBL e webcam não foi feita neste capítulo. Modelos e limiares não mudam.
+- **Responsabilidade:** captura do laço de voz. A saída continua em `voz.saida` ou no sink padrão.
+- **Comportamento:** sem `--microfone`, seguir `default.audio.source` e o `node.name`. Acompanhar troca, desconexão e reconexão. Sem entrada, esperar sem encerrar. Com `--microfone jbl` ou `camera`, não cair na outra entrada. Uma captura por vez. Ao trocar, limpar buffer e detector e descartar candidato ou pedido incompleto. A própria resposta continua com o microfone fechado.
+- **Aceite observável:** `python3 scripts/voz/test_entrada_pipewire.py` cobre a simulação. No Debian, `npm run moah -- voz uso` mostra `entrada=` da padrão; a prova nomeada segue `voz hardware --habilitar sim --microfone jbl` e `--microfone camera`. Relato: [2026-12-03-003](cursror-dev/execucoes/2026-12-03-003-entrada-padrao.md). Decisão: [ADR 0022](docs/arquitetura/decisoes/0022-entrada-padrao-do-pipewire.md).
+

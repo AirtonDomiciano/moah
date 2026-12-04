@@ -7,7 +7,7 @@ import { VoiceSession, type VoicePorts } from "../application/voice-session.js";
 import { isDomain, type Domain } from "../domain/constants.js";
 import { AppError } from "../domain/errors.js";
 import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSample } from "../domain/voice.js";
-import { deviceIds, probeHeadset } from "../infrastructure/audio-probe.js";
+import { playbackTarget, probeHeadset } from "../infrastructure/audio-probe.js";
 import { loadConfig } from "../infrastructure/config.js";
 import { createLlmProvider, readApiKey } from "../infrastructure/llm/create-provider.js";
 import { resolveLlmSettings } from "../infrastructure/llm/settings.js";
@@ -83,31 +83,26 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     if (one(parsed.options, "habilitar") !== "sim") {
       throw new AppError("A prova de hardware exige --habilitar sim.", "validation");
     }
-    const choice = one(parsed.options, "microfone") ?? "jbl";
-    if (choice !== "jbl" && choice !== "camera") {
-      throw new AppError("Use --microfone jbl ou --microfone camera.", "validation");
-    }
+    const choice = microphoneChoice(one(parsed.options, "microfone"));
     printJson(await probeHeadset(true, choice));
     return true;
   }
   if (action === "ouvir") {
-    rejectUnknown(parsed.options, ["voz", "microfone"]);
+    rejectUnknown(parsed.options, ["voz"]);
     const voz = one(parsed.options, "voz");
     if (voz !== "espeak" && voz !== "faber" && voz !== "cadu" && voz !== "jeff" && voz !== "edresson" && voz !== "tugao") {
       throw new AppError("Use --voz espeak, faber, cadu, jeff, edresson ou tugao.", "validation");
     }
-    const choice = microphoneChoice(one(parsed.options, "microfone"));
-    const devices = await deviceIds(choice);
-    await runVoiceScript(process.env, "ouvir_voz.py", ["--voz", voz, "--destino", devices.sink]);
+    const sink = await playbackTarget(loadConfig(resolveDirs().configDir).voz.saida);
+    await runVoiceScript(process.env, "ouvir_voz.py", ["--voz", voz, "--destino", sink]);
     return true;
   }
   if (action === "uso") {
     rejectUnknown(parsed.options, ["microfone", "dominio"]);
-    const microfone = one(parsed.options, "microfone") ?? "jbl";
+    const microfone = one(parsed.options, "microfone");
     const dominio = voiceDomain(one(parsed.options, "dominio"));
     parsed.options = new Map([
       ["habilitar", ["sim"]],
-      ["microfone", [microfone]],
       ["limiar", ["0.5"]],
       ["confirmar-ativacao", ["acustico"]],
       ["modo-verificador", ["teste"]],
@@ -115,6 +110,9 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       ["diagnostico", ["nao"]],
       ["dominio", [dominio]],
     ]);
+    if (microfone !== null) {
+      parsed.options.set("microfone", [microfone]);
+    }
     action = "escutar";
   }
   if (action === "escutar") {
@@ -145,7 +143,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     if (one(parsed.options, "habilitar") !== "sim") {
       throw new AppError("A escuta exige --habilitar sim.", "validation");
     }
-    const choice = microphoneChoice(one(parsed.options, "microfone"));
+    const choice = microphoneSelection(one(parsed.options, "microfone"));
     const dir = voiceDirectory(process.env);
     const model = resolveListenModel(dir, one(parsed.options, "modelo"));
     const limiar = resolveListenThreshold(one(parsed.options, "limiar"));
@@ -166,7 +164,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     const picoFala = resolvePositive(one(parsed.options, "pico-fala"), "pico-fala", "200");
     const arranque = resolveNonNegative(one(parsed.options, "arranque"), "arranque", "1.7");
     const dominio = voiceDomain(one(parsed.options, "dominio"));
-    const devices = await deviceIds(choice);
+    const sink = await playbackTarget(loadConfig(resolveDirs().configDir).voz.saida);
     const duration = one(parsed.options, "duracao");
     await runVoiceScript(process.env, "escutar.py", [
       "--habilitar",
@@ -209,10 +207,10 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       dominio,
       "--recursos",
       resourcesOf(dir),
-      "--origem",
-      devices.source,
+      "--entrada",
+      choice,
       "--destino",
-      devices.sink,
+      sink,
       ...(duration ? ["--duracao", duration] : []),
     ]);
     return true;
@@ -222,22 +220,23 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     if (one(parsed.options, "iniciar") !== "sim") {
       throw new AppError("A coleta exige --iniciar sim.", "validation");
     }
-    const choice = microphoneChoice(one(parsed.options, "microfone"));
-    const devices = await deviceIds(choice);
+    const choice = microphoneSelection(one(parsed.options, "microfone"));
+    const ouvir = one(parsed.options, "ouvir") === "sim";
+    const sink = ouvir ? await playbackTarget(loadConfig(resolveDirs().configDir).voz.saida) : "";
     const session = one(parsed.options, "sessao");
     const times = one(parsed.options, "vezes") ?? (session ? "10" : "8");
     const seconds = one(parsed.options, "segundos") ?? (session ? "4" : "2");
     const phrase = one(parsed.options, "frase") ?? "MOAH";
     const prefix = one(parsed.options, "prefixo") ?? "moah";
-    const listen = one(parsed.options, "ouvir") === "sim";
+    const listen = ouvir;
     const take = one(parsed.options, "tomada");
     await runVoiceScript(process.env, "coletar.py", [
       "--iniciar",
       "sim",
       "--saida",
       voiceDirectory(process.env),
-      "--origem",
-      devices.source,
+      "--entrada",
+      choice,
       "--vezes",
       times,
       "--segundos",
@@ -248,7 +247,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       prefix,
       ...(session ? ["--sessao", session] : []),
       ...(take ? ["--tomada", take] : []),
-      ...(listen ? ["--ouvir", "sim", "--destino", devices.sink] : []),
+      ...(listen ? ["--ouvir", "sim", "--destino", sink] : []),
     ]);
     return true;
   }
@@ -425,6 +424,19 @@ function microphoneChoice(value: string | null | undefined): "jbl" | "camera" {
     throw new AppError("Use --microfone jbl ou --microfone camera.", "validation");
   }
   return choice;
+}
+
+function microphoneSelection(value: string | null | undefined): "padrao" | "jbl" | "camera" {
+  if (value === null || value === undefined || value.trim() === "") {
+    return "padrao";
+  }
+  if (value === "jbl" || value === "camera") {
+    return value;
+  }
+  throw new AppError(
+    "Use --microfone jbl ou --microfone camera. Sem essa opção, a escuta segue a entrada padrão do PipeWire.",
+    "validation",
+  );
 }
 
 function resolveListenModel(dir: string, override: string | null): string {

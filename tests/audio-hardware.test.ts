@@ -64,6 +64,20 @@ test("escuta e coleta exigem ordem explícita", () => {
     workspace.cleanup();
   }
 });
+test("microfone explícito inválido não abre captura", () => {
+  const workspace = cliWorkspace();
+  try {
+    const refused = runCli(["voz", "uso", "--microfone", "usb"], workspace.env);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /entrada padrão do PipeWire/);
+    const listen = runCli(["voz", "escutar", "--habilitar", "sim", "--microfone", "usb"], workspace.env);
+    assert.equal(listen.status, 1);
+    assert.match(listen.stderr, /entrada padrão do PipeWire/);
+  } finally {
+    workspace.cleanup();
+  }
+});
+
 test("hardware sem habilitação não abre o microfone", () => {
   const workspace = cliWorkspace();
   try {

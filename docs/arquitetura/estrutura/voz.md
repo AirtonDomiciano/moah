@@ -7,7 +7,7 @@ O adaptador de captura fornece áudio. O detector emite uma ativação. A sessã
 | Usuário chama MOAH | Detectar localmente, falar “Estou aqui” e abrir a janela do pedido. “Que horas são?” responde o relógio local, sem LLM |
 | Música, conversa ou saudação toca | Medir falsos disparos e impedir que a própria saída reative a sessão |
 | Pedido fica em silêncio | Encerrar por timeout e voltar à espera |
-| Microfone indisponível ou desligado | Exibir estado e liberar captura |
+| Microfone indisponível ou desligado | Mostrar `entrada=ausente`, liberar a captura e esperar sem encerrar o processo. Na volta, retomar essa entrada |
 | Usuário interrompe | Cancelar o estágio ativo e descartar resposta atrasada. Interrupção falada durante TTS depende de prova de eco |
 | STT ou TTS falha | Identificar a etapa e oferecer retomada controlada |
 | Novo candidato | Treinar nas sessões 01/02, ajustar na 03 e congelar configuração antes da 04 |

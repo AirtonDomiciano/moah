@@ -25,6 +25,7 @@ Decisões de desenvolvimento do MOAH ficam nesta pasta; ideias e preferências c
 | [0019](0019-consulta-yogurt.md) | Consulta local das reuniões do Yogurt, só leitura | Aceita no teste automático; aplicativo ainda não instalado |
 | [0020](0020-participacao-na-reuniao.md) | Avisos de reunião em segundo plano e participação por voz ou página do Meet | Aceita no teste automático; agenda real, JBL e extensão sem prova |
 | [0021](0021-delegacao-de-review-imex.md) | Review da IMEX delegado ao Cursor Agent, só análise | Aceita no transporte simulado; review real ainda não executado |
+| [0022](0022-entrada-padrao-do-pipewire.md) | Captura segue a entrada padrão do PipeWire; JBL e webcam ficam explícitos | Aceita na simulação; prova no Debian em aberto |
 
 ## Processo
 

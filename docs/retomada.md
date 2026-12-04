@@ -85,7 +85,7 @@ Esta tabela é a evidência histórica da ativação. Ela não classifica agenda
 
 ## Próximo capítulo — ativação
 
-As lacunas do primeiro módulo estão na seção acima. Este capítulo continua o trabalho acústico. Calibração e treino ficam pausados. O candidato 05 não entra no verificador em uso e `validado` continua `false`. O uso diário no Debian é o laço do JBL, agora sem repetir as flags:
+As lacunas do primeiro módulo estão na seção acima. Este capítulo continua o trabalho acústico. Calibração e treino ficam pausados. O candidato 05 não entra no verificador em uso e `validado` continua `false`. Desde 03/12/2026 o uso diário segue a entrada padrão do PipeWire. `--microfone jbl` e `--microfone camera` continuam explícitos e não caem na outra entrada. A simulação está em `scripts/voz/test_entrada_pipewire.py`. A prova no Debian com JBL e webcam continua em aberto. Relato: [2026-12-03-003](../cursror-dev/execucoes/2026-12-03-003-entrada-padrao.md). O laço diário, sem repetir as flags:
 
 ```bash
 npm run moah -- voz uso

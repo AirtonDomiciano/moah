@@ -29,7 +29,8 @@ def capturar_pedido(
     pico_fala: float,
     *,
     pre_cauda: np.ndarray | None = None,
-) -> tuple[np.ndarray, str]:
+    interromper=None,
+) -> tuple[np.ndarray, str, object | None]:
     inicio = time.monotonic()
     janela = JanelaPedido(inicio=inicio)
     blocos: list[np.ndarray] = []
@@ -42,10 +43,20 @@ def capturar_pedido(
             janela.ultimo_fala = inicio
     vivo = np.zeros(0, dtype=np.int16)
     motivo = "interrupcao"
+    lidos = 0
     while True:
+        lidos += 1
+        if interromper is not None and (lidos == 1 or lidos % 8 == 0):
+            efeito = interromper()
+            if efeito is not None and getattr(efeito, "acao", "manter") != "manter":
+                return np.zeros(0, dtype=np.int16), "entrada", efeito
         quadro = ler_quadro(captura)
         agora = time.monotonic()
         if quadro is None:
+            if interromper is not None:
+                efeito = interromper()
+                if efeito is not None and getattr(efeito, "acao", "manter") != "manter":
+                    return np.zeros(0, dtype=np.int16), "entrada", efeito
             break
         copia = quadro.copy()
         blocos.append(copia)
@@ -58,8 +69,8 @@ def capturar_pedido(
             motivo = decisao
             break
     if not blocos:
-        return np.zeros(0, dtype=np.int16), motivo
-    return np.concatenate(blocos), motivo
+        return np.zeros(0, dtype=np.int16), motivo, None
+    return np.concatenate(blocos), motivo, None
 
 
 def ouvir_texto(obter_stt, amostras: np.ndarray, tempos: dict[str, int]) -> tuple[str, str | None]:
@@ -127,6 +138,8 @@ def conduzir_pedido(
     imprimir_pipeline: bool = False,
     dominio: str = "pessoal",
     ao_entrar_fase=None,
+    interromper=None,
+    ao_trocar_entrada=None,
 ) -> None:
     captura: subprocess.Popen[bytes] | None = None
     texto = ""
@@ -159,11 +172,29 @@ def conduzir_pedido(
         entrar("captura")
         emitir_estado("ouvindo", microfone="retido", pico=pico, acertos=acertos, score=score)
         captura = abrir()
+        if captura is None:
+            emitir_tempos(tempos)
+            emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, score=score)
+            return
         t_pedido = time.perf_counter()
-        amostras, motivo = capturar_pedido(captura, limites, pico_fala, pre_cauda=pre_cauda)
+        amostras, motivo, efeito_entrada = capturar_pedido(
+            captura,
+            limites,
+            pico_fala,
+            pre_cauda=pre_cauda,
+            interromper=interromper,
+        )
         tempos["escutaMs"] = ms_desde(t_pedido)
         fechar_captura(captura)
         captura = None
+        if motivo == "entrada":
+            for linha in getattr(efeito_entrada, "linhas", ()):
+                print(linha, flush=True)
+            if ao_trocar_entrada is not None:
+                ao_trocar_entrada(efeito_entrada)
+            emitir_tempos(tempos)
+            emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, score=score)
+            return
         tem_pedido = _audio_tem_fala(amostras)
         if not console_enxuto():
             print(

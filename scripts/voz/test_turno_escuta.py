@@ -132,7 +132,7 @@ def _mudo() -> np.ndarray:
 
 def _ativar() -> float:
     captura = _Captura([_fala()], pausa_s=0)
-    detectou, score, _pico, _trecho, _pos = escutar._aguardar(
+    espera = escutar._aguardar(
         _Detector(),
         "nome",
         captura,
@@ -143,9 +143,10 @@ def _ativar() -> float:
         diagnostico=False,
         arranque_s=0,
     )
-    assert detectou, "a ativação simulada não disparou"
-    assert score == 0.9
-    return score
+    assert espera.detectou, "a ativação simulada não disparou"
+    assert espera.score == 0.9
+    assert espera.parada == ""
+    return espera.score
 
 
 def _pedido(com_fala: bool) -> _Captura:

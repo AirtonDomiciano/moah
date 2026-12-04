@@ -3,16 +3,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AppError } from "../domain/errors.js";
-import { parseWpctl, runGreetingProbe, selectDevice, type ProbeReport } from "../infrastructure/audio-hardware.js";
+import { defaultSink, parseWpctl, runGreetingProbe, sinkByName, type ProbeReport } from "../infrastructure/audio-hardware.js";
 
-export async function deviceIds(choice: "jbl" | "camera"): Promise<{ source: string; sink: string }> {
+/** Alvo transitório do pw-play. Não é gravado na configuração. */
+export async function playbackTarget(saida: string | null): Promise<string> {
+  let status: string;
   try {
-    const selected = selectDevice(parseWpctl(await run("wpctl", ["status"])), choice);
-    return { source: selected.source.id, sink: selected.sink.id };
+    status = await run("wpctl", ["status"]);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Dispositivo de áudio indisponível.";
-    throw new AppError(message, "not_found");
+    const message = error instanceof Error ? error.message : "PipeWire indisponível.";
+    throw new AppError(message, "unavailable");
   }
+  const nodes = parseWpctl(status);
+  const sink = saida ? sinkByName(nodes, saida) : defaultSink(nodes);
+  if (!sink) {
+    const nomes = nodes.filter((node) => node.kind === "sink").map((node) => node.name).join(", ");
+    const porque = saida ? `voz.saida não encontrou “${saida}”.` : "Não há sink padrão no PipeWire.";
+    throw new AppError(`${porque} Saídas vistas: ${nomes || "nenhuma"}.`, "not_found");
+  }
+  return sink.id;
 }
 
 export async function probeHeadset(enabled: boolean, choice: "jbl" | "camera"): Promise<ProbeReport> {

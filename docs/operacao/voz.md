@@ -15,12 +15,41 @@ moah voz validar
 
 ## Uso diário — 25/11/2026
 
-`moah voz uso` abre o laço que Airton já usou no JBL, sem repetir as flags e sem o diagnóstico por segundo. O detector continua em 0,5. O verificador continua o arquivo atual, em modo teste, limiar 0,95. Isso não marca `validado` e não troca o modelo pelo candidato 05. O microfone padrão é o JBL; `--microfone camera` é a única variação. Treino e calibração ficam de fora deste comando.
+`moah voz uso` abre o laço que Airton já usou no JBL, sem repetir as flags e sem o diagnóstico por segundo. O detector continua em 0,5. O verificador continua o arquivo atual, em modo teste, limiar 0,95. Isso não marca `validado` e não troca o modelo pelo candidato 05. Sem `--microfone`, a captura segue a entrada padrão do PipeWire. `--microfone jbl` e `--microfone camera` continuam sendo a escolha explícita. Treino e calibração ficam de fora deste comando.
 
 ```bash
 npm run moah -- voz uso
 npm run moah -- voz uso --dominio imex
+npm run moah -- voz uso --microfone jbl
+npm run moah -- voz uso --microfone camera
 ```
+
+## Entrada do microfone — 03/12/2026
+
+Sem `--microfone`, `moah voz uso` e `moah voz escutar` usam a entrada padrão do PipeWire, a metadata `default.audio.source`. O `pw-record` recebe o `node.name`. O id numérico do `wpctl` não entra na configuração nem no alvo da captura. Um nó `*.monitor` não é microfone: se a padrão for um monitor, o laço espera uma entrada real.
+
+O console mostra `entrada=<descrição> node=<nome estável> modo=padrao`. Troca da padrão, queda e volta do dispositivo aparecem nessa linha. Sem nenhuma entrada, o processo permanece aberto e retoma quando uma entrada existir. Não encerra o MOAH por isso.
+
+`--microfone jbl` permanece no JBL Quantum 360. `--microfone camera` permanece na REDRAGON Live Camera Analog. Se a escolha não está no grafo, a linha é `entrada=ausente modo=explicita` e a escuta não passa sozinha para a outra entrada.
+
+No meio da espera, do candidato ou do pedido, a troca fecha a captura atual antes de abrir a próxima. Há uma captura por vez. O buffer e o estado do detector são limpos. Candidato ou pedido incompleto é descartado, com `candidato descartado` ou `pedido descartado` e o motivo. A saudação e a resposta continuam com o microfone fechado, para a própria fala não reativar o laço. Modelos e limiares não mudam neste capítulo. A fala segue `voz.saida` ou o sink padrão do PipeWire, não o microfone da captura.
+
+A simulação não abre microfone, não fala no JBL e não usa a webcam:
+
+```bash
+python3 scripts/voz/test_entrada_pipewire.py
+```
+
+O comando sai `ok`. Ele percorre seleção da padrão, troca, desconexão, reconexão, ausência, escolha explícita indisponível e uma captura por vez, com inventários sintéticos de `pw-dump`.
+
+No Debian, com o laço aberto, a prova manual é mudar a entrada padrão no desktop ou desligar o dispositivo e ler a linha `entrada=`. A prova nomeada continua separada:
+
+```bash
+npm run moah -- voz hardware --habilitar sim --microfone jbl
+npm run moah -- voz hardware --habilitar sim --microfone camera
+```
+
+Essa prova de hardware ainda não foi repetida depois desta mudança. O relato do JBL de 23/11 permanece o do caminho anterior.
 
 Sem `--dominio`, o laço continua no domínio `pessoal`. `--dominio imex` usa a conta e o calendário desse domínio. O pedido de texto correspondente é `moah voz pedido --dominio imex --texto "quais são minhas reuniões hoje"`.
 
@@ -79,6 +108,7 @@ O fluxo **“que horas são?”** no **pedido** está comprovado na CLI e, no JB
 | Camada | O que prova | Comando / artefato |
 | --- | --- | --- |
 | Automatizado | Turno escuta, buffer, cauda do pedido, presença de fala, mocks do verificador | `npm test`, `scripts/voz/test_turno_escuta.py`, `test_presenca_fala.py`, `test_confirmacao_acustica.py`, `test_pedido_preservado.py` |
+| Entrada simulada | Seleção, troca, queda, volta e ausência de microfone, sem hardware | `python3 scripts/voz/test_entrada_pipewire.py` |
 | Offline ONNX | Classificador 2º estágio nos WAV da sessão 03 | `scripts/voz/diagnosticar_verificador_03.py`, `correcao/diagnostico-verificador-sessao03.json` em `$MOAH_VOICE_DIR` |
 | Headset | Detector + verificador + STT do pedido no laço real | 23/11: modo `teste` relatado como funcional por Airton; uma fala duplicada em aberto (MOAH-040). `producao` continua bloqueada com `validado: false` |
 

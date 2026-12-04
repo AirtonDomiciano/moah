@@ -18,6 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
+from entrada_pipewire import ObservadorEntrada
+
 SESSOES = {
     "01": ("treino", "Fique perto do microfone. Voz calma. Diga MOAH uma só vez."),
     "02": ("treino", "Afaste cerca de um braço. Alterne voz mais forte e mais baixa."),
@@ -31,7 +33,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--iniciar", required=True)
     parser.add_argument("--saida", required=True)
-    parser.add_argument("--origem", required=True)
+    parser.add_argument("--origem", default="")
+    parser.add_argument("--entrada", default="")
     parser.add_argument("--vezes", type=int, default=8)
     parser.add_argument("--segundos", type=float, default=2)
     parser.add_argument("--frase", default="MOAH")
@@ -49,6 +52,12 @@ def main() -> None:
         raise SystemExit("Use --ouvir sim ou --ouvir nao.")
     if args.ouvir == "sim" and not args.destino:
         raise SystemExit("A reprodução precisa do destino de áudio.")
+    if args.entrada and args.origem:
+        raise SystemExit("Use --entrada ou --origem, não os dois.")
+    if args.entrada and args.entrada not in {"padrao", "jbl", "camera"}:
+        raise SystemExit("Use --entrada padrao, jbl ou camera.")
+    if not args.entrada and not args.origem:
+        raise SystemExit("Informe --entrada padrao|jbl|camera.")
     if args.sessao:
         if args.sessao not in SESSOES:
             raise SystemExit("A sessão precisa ser 01, 02, 03, 04 ou 05.")
@@ -79,18 +88,33 @@ def main() -> None:
         while (destino / f"{args.prefixo}-{inicio:02d}.wav").exists():
             inicio += 1
         nomes = [destino / f"{args.prefixo}-{indice:02d}.wav" for indice in range(inicio, inicio + args.vezes)]
+    observador = ObservadorEntrada(args.entrada, intervalo=0) if args.entrada else None
     for ordem, arquivo in enumerate(nomes, start=1):
         if arquivo.exists():
             raise SystemExit(f"{arquivo.name} já existe. A coleta não sobrescreve uma tomada.")
         print(f"Tomada {ordem} de {len(nomes)}.", flush=True)
         _contagem()
-        _gravar(args.origem, arquivo, args.segundos, args.frase)
+        _gravar(_alvo(observador, args.origem), arquivo, args.segundos, args.frase)
         _envelope(arquivo)
         if args.ouvir == "sim":
             print("Reproduzindo para conferência. Confira se o headset não está mudo. A reprodução não valida a palavra.", flush=True)
             subprocess.run(["pw-play", "--target", args.destino, arquivo.as_posix()], check=False)
         print(arquivo.as_posix(), flush=True)
     print("Coleta encerrada. Nenhum arquivo foi enviado.", flush=True)
+
+
+def _alvo(observador: ObservadorEntrada | None, origem: str) -> str:
+    if observador is None:
+        return origem
+    while True:
+        efeito = observador.consultar(None)
+        for linha in efeito.linhas:
+            print(linha, flush=True)
+        if efeito.encerrar:
+            raise RuntimeError("A espera da entrada não encerra a coleta.")
+        if efeito.estado.fonte is not None:
+            return efeito.estado.fonte.nome
+        time.sleep(0.5)
 
 
 def _contagem() -> None:

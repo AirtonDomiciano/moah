@@ -19,6 +19,7 @@ from ativacao_detector import aguardar_ativacao, medir_pico_detector
 from audio_metricas import pipeline_ponto, salvar_wav_com_metricas
 from buffer_circular import BufferCircular
 from decisao_atender import atender_por_acustico, atender_por_texto
+from entrada_pipewire import ObservadorEntrada
 from debug_servidor import iniciar_debug
 from escutar_politica import resolver_limiar_verificador, resolver_modo_confirmacao
 from eventos_voz import (
@@ -100,7 +101,7 @@ def main() -> None:
     parser.add_argument("--habilitar", required=True)
     parser.add_argument("--modelo", required=True)
     parser.add_argument("--recursos", required=True)
-    parser.add_argument("--origem", required=True)
+    parser.add_argument("--entrada", default="padrao")
     parser.add_argument("--destino", required=True)
     parser.add_argument("--limiar", type=float, default=0.5)
     parser.add_argument("--duracao", type=float, default=0)
@@ -125,6 +126,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.habilitar != "sim":
         raise SystemExit("A escuta exige --habilitar sim.")
+    if args.entrada not in {"padrao", "jbl", "camera"}:
+        raise SystemExit("Use --entrada padrao, jbl ou camera.")
     if args.confirmar_ativacao not in {"sim", "nao", "stt", "acustico"}:
         raise SystemExit("Use --confirmar-ativacao nao|sim|stt|acustico.")
     if args.confirmacao_flexivel not in {"sim", "nao"}:
@@ -190,7 +193,7 @@ def main() -> None:
         modelo=modelo,
         chave=chave,
         limiar=args.limiar,
-        origem=args.origem,
+        origem=args.entrada,
         destino=args.destino,
         modo_confirmacao=modo_confirmacao,
         diagnostico=diagnostico,
@@ -238,10 +241,29 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, encerrar)
     signal.signal(signal.SIGTERM, encerrar)
+    observador = ObservadorEntrada(args.entrada)
+
+    def tratar_entrada(efeito, buffer_atual) -> None:
+        nonlocal captura
+        for linha in efeito.linhas:
+            print(linha, flush=True)
+        if efeito.limpar:
+            zerar_detector(detector)
+            if buffer_atual is not None:
+                buffer_atual.descartar()
+        if efeito.acao != "manter":
+            fechar_captura(captura)
+            captura = None
+
     try:
         if args.provar_eco:
+            efeito = observador.consultar(None)
+            tratar_entrada(efeito, None)
+            if observador.estado.fonte is None:
+                emitir_estado("desligado", microfone="liberado", pico=pico, eco=True)
+                return
             emitir_estado("aguardando", microfone="retido", modelo=str(modelo), limiar=args.limiar)
-            captura = abrir_captura(args.origem)
+            captura = abrir_captura(observador.estado.fonte.nome)
             saudacao(args.destino)
             pico = medir_pico_detector(detector, chave, captura, args.limiar, 4)
             fechar_captura(captura)
@@ -250,7 +272,7 @@ def main() -> None:
             return
         emitir_estado(
             "aguardando",
-            microfone="retido",
+            microfone="liberado",
             modelo=str(modelo),
             limiar=args.limiar,
             confirmarAtivacao=modo_confirmacao != "nao",
@@ -264,17 +286,35 @@ def main() -> None:
             try:
                 from agenda_avisos import esperar_fim_da_fala, fala_em_curso, limpar_escuta, pedido_ceder
 
+                lembretes.entrar("espera")
                 if pedido_ceder() or fala_em_curso():
                     limpar_escuta()
+                    fechar_captura(captura)
+                    captura = None
                     esperar_fim_da_fala()
                     continue
-                captura = abrir_captura(args.origem)
-                zerar_detector(detector)
-                lembretes.entrar("espera")
+                efeito = observador.consultar(None)
+                tratar_entrada(efeito, buffer)
+                if efeito.linhas:
+                    emitir_estado(
+                        "aguardando",
+                        microfone="liberado" if observador.estado.fonte is None else "retido",
+                        pico=pico,
+                        acertos=acertos,
+                    )
+                if observador.estado.fonte is None:
+                    if lembretes.tem_aviso():
+                        lembretes.anunciar(args.destino)
+                    time.sleep(0.5)
+                    continue
+                if captura is None or captura.poll() is not None:
+                    fechar_captura(captura)
+                    captura = abrir_captura(observador.estado.fonte.nome)
+                    zerar_detector(detector)
                 t_espera = time.perf_counter()
                 usar_buffer = modo_confirmacao == "acustico"
                 buffer = BufferCircular(PRE_CONFIRMACAO_QUADROS) if usar_buffer else None
-                detectou, score, parcial, trecho, _pos = aguardar_ativacao(
+                espera_ativacao = aguardar_ativacao(
                     detector,
                     chave,
                     captura,
@@ -286,10 +326,18 @@ def main() -> None:
                     arranque_s=args.arranque,
                     buffer=buffer,
                     lembrete=lembretes.consultar,
+                    observar=lambda: observador.consultar(None),
                 )
+                detectou = espera_ativacao.detectou
+                score = espera_ativacao.score
+                parcial = espera_ativacao.pico
+                trecho = espera_ativacao.trecho
                 cauda_pedido = np.zeros(0, dtype=np.int16)
                 espera_ms = ms_desde(t_espera)
                 pico = max(pico, parcial)
+                if espera_ativacao.parada == "entrada" and espera_ativacao.efeito is not None:
+                    tratar_entrada(espera_ativacao.efeito, buffer)
+                    continue
                 if not detectou:
                     fechar_captura(captura)
                     captura = None
@@ -304,14 +352,28 @@ def main() -> None:
                         limpar_escuta()
                         esperar_fim_da_fala()
                         continue
+                    if espera_ativacao.parada != "fim":
+                        continue
                     break
                 if usar_buffer and buffer is not None:
                     buffer.iniciar_candidato()
+                    candidato_ok = True
                     for _ in range(POS_CONFIRMACAO_QUADROS):
+                        efeito_pos = observador.consultar("candidato")
+                        if efeito_pos.acao != "manter":
+                            tratar_entrada(efeito_pos, buffer)
+                            candidato_ok = False
+                            break
                         quadro = ler_quadro(captura)
                         if quadro is None:
+                            efeito_fim = observador.consultar("candidato")
+                            if efeito_fim.acao != "manter":
+                                tratar_entrada(efeito_fim, buffer)
+                                candidato_ok = False
                             break
                         buffer.anexar_pos(quadro)
+                    if not candidato_ok:
+                        continue
                     trecho = buffer.concluir()
                     pipeline_ponto(
                         "detector_candidato_trecho",
@@ -511,9 +573,25 @@ def main() -> None:
                     scoreVerificador=score_verificador,
                     detectorConfirmado=True,
                 )
+                def abrir_pedido():
+                    efeito_pedido = observador.consultar("pedido")
+                    if efeito_pedido.acao == "manter" and observador.estado.fonte is not None:
+                        return abrir_captura(observador.estado.fonte.nome)
+                    tratar_entrada(efeito_pedido, None)
+                    if not any("pedido descartado" in linha for linha in efeito_pedido.linhas):
+                        print(
+                            "pedido descartado motivo=entrada_ausente anterior=ausente atual=ausente",
+                            flush=True,
+                        )
+                    return None
+
+                def ao_trocar(efeito_pedido) -> None:
+                    if getattr(efeito_pedido, "limpar", False):
+                        zerar_detector(detector)
+
                 conduzir_pedido(
                     destino=args.destino,
-                    abrir=lambda: abrir_captura(args.origem),
+                    abrir=abrir_pedido,
                     limites=limites,
                     pico_fala=args.pico_fala,
                     obter_stt=obter_stt,
@@ -529,6 +607,8 @@ def main() -> None:
                     imprimir_pipeline=imprimir_pipeline,
                     dominio=args.dominio,
                     ao_entrar_fase=lembretes.entrar,
+                    interromper=lambda: observador.consultar("pedido"),
+                    ao_trocar_entrada=ao_trocar,
                 )
             except Exception as exc:
                 _liberar_volta(

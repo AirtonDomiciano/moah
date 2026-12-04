@@ -49,6 +49,7 @@ Esta pasta preserva relatórios sanitizados de execução. Preparar um prompt n�
 | [2026-12-01-002-avisos-reuniao](2026-12-01-002-avisos-reuniao.md) | capítulo 7 do MOAH-043 | Avisos em segundo plano, voz e extensão do Meet; agenda real sem prova |
 | [2026-12-03-001-review-us-imex-leitura](2026-12-03-001-review-us-imex-leitura.md) | MOAH-019, leitura | Skill de review conferida sem nova publicação; ponte com o runtime ainda não executada |
 | [2026-12-03-002-review-delegacao](2026-12-03-002-review-delegacao.md) | MOAH-019, delegação | Transporte simulado na CLI; conferência real do Cursor Agent sem enviar review |
+| [2026-12-03-003-entrada-padrao](2026-12-03-003-entrada-padrao.md) | MOAH-045 | Entrada padrão do PipeWire na simulação; JBL e webcam sem prova nova |
 
 Para cada execução, criar YYYY-MM-DD-NNN-prompt-ID.md usando MODELO.md. Incluir prompt/versão e commit de origem, escopo, ambiente, resultado e comandos realmente executados. Repetições recebem relatório novo vinculado ao anterior.
 

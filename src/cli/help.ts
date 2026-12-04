@@ -43,7 +43,7 @@ Comandos:
   moah yogurt ver|resumo|acoes|transcricao --id <id> | --ultima sim | --data AAAA-MM-DD [--texto <assunto>]
   moah yogurt transcricao --id <id> [--arquivo <caminho absoluto fora do repositório>]
   moah yogurt registrar --id <id> --indice <n> --dominio pessoal|imex|aluai
-  moah voz ouvir --voz espeak|faber|cadu|jeff|edresson|tugao [--microfone jbl|camera]
+  moah voz ouvir --voz espeak|faber|cadu|jeff|edresson|tugao
   moah voz hardware --habilitar sim [--microfone jbl|camera]
   moah voz escutar --habilitar sim [--microfone jbl|camera] [--modelo /caminho/modelo.onnx] [--limiar 0.5] [--diagnostico sim] [--salvar-wavs sim] [--depurar sim] [--depurar-porta 5678] [--pedido 8] [--espera 4] [--silencio 0.7] [--pico-fala 200] [--arranque 1.7] [--confirmar-ativacao acustico|stt|sim|nao] [--modo-verificador producao|manual|teste] [--verificador /caminho/verificador.onnx] [--limiar-verificador 0.95] [--gravar-diagnostico sim]
   Python (fora da CLI): scripts/voz/treinar_verificador.py treinar|calibrar
@@ -96,6 +96,7 @@ Arquivos:
   agenda opcional: quietStart e quietEnd em HH:mm; omissão usa 22:00–07:00
   agenda.avisos opcional: habilitado (omissão true), antecedenciasMinutos (omissão 10 e 2), atrasoMinutos (5), repetirMinutos (5), limiteRepeticoes (3) e janelaMinutos (45)
   voz.saida opcional: trecho do nome da saída de áudio. Omissão usa o sink padrão do PipeWire. Não use o id numérico.
+  Sem --microfone, moah voz uso e moah voz escutar seguem a entrada padrão do PipeWire e acompanham troca, desconexão e reconexão. --microfone jbl ou camera espera essa entrada e não troca sozinho. A saída não segue o microfone.
   moah reuniao acompanhar fala os avisos da Imex sem esperar o nome MOAH. moah reuniao servico instalar grava a unidade de usuário e não a inicia.
   A extensão extensao/meet-participacao informa chamada ativa. Preparação, espera e aba aberta não contam como entrada.
   yogurt opcional: habilitado (omissão false), socket absoluto ou null, timeoutMs entre 1000 e 120000.

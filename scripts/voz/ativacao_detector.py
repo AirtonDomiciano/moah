@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import time
 from collections import deque
+from typing import NamedTuple
 
 import numpy as np
 
@@ -12,6 +13,16 @@ from buffer_circular import BufferCircular
 from eventos_voz import diag
 from pcm_pipewire import ler_quadro, medir_quadro
 from voz_constantes import CONFIRMACAO_QUADROS, DIAGNOSTICO_S
+
+
+class EsperaAtivacao(NamedTuple):
+    detectou: bool
+    score: float
+    pico: float
+    trecho: np.ndarray
+    seguido: bool
+    parada: str
+    efeito: object | None = None
 
 
 def aguardar_ativacao(
@@ -26,7 +37,8 @@ def aguardar_ativacao(
     arranque_s: float = 0.0,
     buffer: BufferCircular | None = None,
     lembrete=None,
-) -> tuple[bool, float, float, np.ndarray, bool]:
+    observar=None,
+) -> EsperaAtivacao:
     pico = 0.0
     recentes: deque[np.ndarray] = deque(maxlen=CONFIRMACAO_QUADROS if guardar else 0)
     vazio = np.zeros(0, dtype=np.int16)
@@ -39,6 +51,16 @@ def aguardar_ativacao(
     score_max = 0.0
     score_ultimo = 0.0
     quadros = 0
+    lidos = 0
+
+    def mudou() -> object | None:
+        if observar is None:
+            return None
+        efeito = observar()
+        if efeito is not None and getattr(efeito, "acao", "manter") != "manter":
+            return efeito
+        return None
+
     while duracao <= 0 or time.time() - inicio < duracao:
         quadro = ler_quadro(captura)
         if quadro is None:
@@ -47,7 +69,10 @@ def aguardar_ativacao(
                     f"audio=interrompido rms={rms_max:.0f} pico={pico_audio} "
                     f"score={score_max:.4f} limiar={limiar:.4f} quadros={quadros}"
                 )
-            return False, 0.0, pico, vazio, False
+            efeito = mudou()
+            if efeito is not None:
+                return EsperaAtivacao(False, 0.0, pico, vazio, False, "entrada", efeito)
+            return EsperaAtivacao(False, 0.0, pico, vazio, False, "captura", None)
         if buffer is not None:
             buffer.registrar(quadro)
         if guardar:
@@ -61,6 +86,7 @@ def aguardar_ativacao(
         score_max = max(score_max, score)
         score_ultimo = score
         quadros += 1
+        lidos += 1
         agora = time.monotonic()
         if diagnostico and (primeiro or agora - ultimo_relato >= DIAGNOSTICO_S):
             primeiro = False
@@ -73,27 +99,31 @@ def aguardar_ativacao(
             score_max = 0.0
             quadros = 0
             ultimo_relato = agora
-        if quadros % 16 == 0:
+        if lidos % 8 == 0:
+            efeito = mudou()
+            if efeito is not None:
+                return EsperaAtivacao(False, 0.0, pico, vazio, False, "entrada", efeito)
+        if lidos % 16 == 0:
             try:
                 from agenda_avisos import marcar_escuta, pedido_ceder
 
                 marcar_escuta()
                 if pedido_ceder():
-                    return False, 0.0, pico, vazio, False
+                    return EsperaAtivacao(False, 0.0, pico, vazio, False, "ceder", None)
             except Exception:
                 pass
         if score < limiar or agora - aberto < arranque_s:
             if lembrete is not None and score < limiar and lembrete():
-                return False, 0.0, pico, vazio, False
+                return EsperaAtivacao(False, 0.0, pico, vazio, False, "lembrete", None)
             continue
         if buffer is not None:
-            return True, score, pico, vazio, False
+            return EsperaAtivacao(True, score, pico, vazio, False, "", None)
         if not guardar:
-            return True, score, pico, vazio, False
+            return EsperaAtivacao(True, score, pico, vazio, False, "", None)
         if len(recentes) < CONFIRMACAO_QUADROS:
             continue
-        return True, score, pico, np.concatenate(list(recentes)), False
-    return False, 0.0, pico, vazio, False
+        return EsperaAtivacao(True, score, pico, np.concatenate(list(recentes)), False, "", None)
+    return EsperaAtivacao(False, 0.0, pico, vazio, False, "fim", None)
 
 
 def medir_pico_detector(
