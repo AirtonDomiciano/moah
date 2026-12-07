@@ -40,11 +40,11 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         body: JSON.stringify({
           model: this.model,
           messages: request.messages.map(toWireMessage),
-          tools: request.tools.map((tool) => ({
+          ...(request.tools.length ? { tools: request.tools.map((tool) => ({
             type: "function",
             function: { name: tool.name, description: tool.description, parameters: tool.parameters },
           })),
-          tool_choice: "auto",
+          tool_choice: "auto" } : {}),
         }),
         signal,
       });

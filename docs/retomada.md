@@ -1,5 +1,9 @@
 # Ponto de retomada do MOAH
 
+## Diálogo geral — 07/12/2026
+
+Camada contextual sobre da5f187; ver [operação](operacao/dialogo-contextual.md). Modelo/GPU e headset real não validados.
+
 Atualizado em 07/12/2026, horário de São Paulo.
 
 ## Fala incerta — 07/12/2026
