@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extendCatalog, defaultContextCatalog, type ContextCatalog } from "../src/application/context-catalog.js";
-import { emptyDialogue, executeDialogueTurn } from "../src/application/voice-dialogue.js";
-import { resolveVoiceModel } from "../src/application/voice-model.js";
-import { VOICE_COMMAND_UNAVAILABLE_SPEECH } from "../src/application/voice-request.js";
+import { extendCatalog, defaultContextCatalog, type ContextCatalog } from "../src/application/conversation/context-catalog.js";
+import { emptyDialogue, executeDialogueTurn } from "../src/application/voice/voice-dialogue.js";
+import { resolveVoiceModel } from "../src/bootstrap/voice-model.js";
+import { VOICE_COMMAND_UNAVAILABLE_SPEECH } from "../src/application/voice/voice-request.js";
 import type { LlmProvider, LlmCompletionRequest } from "../src/domain/llm.js";
 import { cliWorkspace } from "./helpers.js";
 

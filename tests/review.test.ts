@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { delegateReview, extractReviewPayload } from "../src/application/review-delegation.js";
-import type { ReviewContext, ReviewExecutor, ReviewTransport } from "../src/application/review-delegation.js";
+import { delegateReview, extractReviewPayload } from "../src/application/actions/review-delegation.js";
+import type { ReviewContext, ReviewExecutor, ReviewTransport } from "../src/application/actions/review-delegation.js";
 import { loadConfig } from "../src/infrastructure/config.js";
-import { locateReviewSkill, parseMcpNames, reviewAgentArgs } from "../src/infrastructure/cursor-review.js";
+import { locateReviewSkill, parseMcpNames, reviewAgentArgs } from "../src/infrastructure/review/cursor-review.js";
 import { cliWorkspace, runCliAsync, tempDir } from "./helpers.js";
 
 const EXECUCAO = "rev_11111111-1111-4111-8111-111111111111";

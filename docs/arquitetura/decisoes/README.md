@@ -42,3 +42,5 @@ Escolhas rotineiras não precisam virar ADR. Versões exatas e comandos verifica
 ## Conhecimento visual
 
 [ADR 0006 — Obsidian e Graphify](0006-obsidian-e-graphify.md): direção aceita, integração pendente. SQLite mantém estado; Obsidian visualiza notas; Graphify terá prova de conceito.
+
+[ADR 0025 — Organização modular e dependências explícitas](0025-organizacao-modular-e-dependencias.md): mapa aplicado e migração incremental de Clean/Hexagonal/SOLID/DDD.

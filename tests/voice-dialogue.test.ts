@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { emptyDialogue, executeDialogueTurn, type VoiceDialogue } from "../src/application/voice-dialogue.js";
-import { listJobsByKind } from "../src/application/jobs.js";
-import type { ReviewContext, ReviewExecutor, ReviewTransport } from "../src/application/review-delegation.js";
+import { emptyDialogue, executeDialogueTurn, type VoiceDialogue } from "../src/application/voice/voice-dialogue.js";
+import { listJobsByKind } from "../src/application/runtime/jobs.js";
+import type { ReviewContext, ReviewExecutor, ReviewTransport } from "../src/application/actions/review-delegation.js";
 import { cliWorkspace, runCli, tempDir } from "./helpers.js";
 
 function ready(): ReviewContext {

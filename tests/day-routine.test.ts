@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerSpokenRequest } from "../src/application/day-routine.js";
+import { answerSpokenRequest } from "../src/application/agenda/day-routine.js";
 import { GOOGLE_CONNECT_SCOPES, writeTokens } from "../src/infrastructure/google/oauth.js";
 import { cliWorkspace, runCli } from "./helpers.js";
 

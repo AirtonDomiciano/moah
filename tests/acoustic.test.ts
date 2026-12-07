@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { evaluateWav, SAMPLE_RATE, sha256 } from "../src/domain/acoustic.js";
-import { validateSessions } from "../src/infrastructure/voice-validate.js";
+import { validateSessions } from "../src/infrastructure/audio/voice-validate.js";
 import { cliWorkspace, runCli, tempDir } from "./helpers.js";
 
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
@@ -154,7 +154,7 @@ test("o comando de validação devolve métricas e preserva a tomada", () => {
 test("o validador não importa treino nem PyTorch", () => {
   const arquivos = [
     path.join(RAIZ, "src/domain/acoustic.ts"),
-    path.join(RAIZ, "src/infrastructure/voice-validate.ts"),
+    path.join(RAIZ, "src/infrastructure/audio/voice-validate.ts"),
   ];
   for (const arquivo of arquivos) {
     const texto = fs.readFileSync(arquivo, "utf8");

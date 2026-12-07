@@ -1,5 +1,5 @@
 import readline from "node:readline";
-import { converse } from "../application/converse.js";
+import { converse } from "../application/conversation/converse.js";
 import {
   concludeAction,
   findCheckpoint,
@@ -7,7 +7,7 @@ import {
   listPending,
   registerRecord,
   summarizeDay,
-} from "../application/work-log.js";
+} from "../application/memory/work-log.js";
 import { isActionStatus, isDomain } from "../domain/constants.js";
 import { AppError } from "../domain/errors.js";
 import { civilToday, formatInstant, isSupportedNodeVersion, parseCivilDate, parseExplicitInstant } from "../domain/time.js";

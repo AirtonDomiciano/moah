@@ -1,5 +1,5 @@
-import type { ConversationResult } from "../application/converse.js";
-import { formatRecordLines } from "../application/format-record.js";
+import type { ConversationResult } from "../application/conversation/converse.js";
+import { formatRecordLines } from "../application/memory/format-record.js";
 import { formatInstant } from "../domain/time.js";
 import type { ActionView, DailySummary, WorkRecord } from "../domain/types.js";
 

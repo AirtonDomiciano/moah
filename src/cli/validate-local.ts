@@ -12,7 +12,7 @@ import {
   type EvalScenario,
   type LogicalSnapshot,
   type ObservedCall,
-} from "../application/llm-eval.js";
+} from "../application/evaluation/llm-eval.js";
 import { resolveLlmSettings } from "../infrastructure/llm/settings.js";
 
 const cliPath = fileURLToPath(new URL("./main.js", import.meta.url));

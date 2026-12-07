@@ -1,6 +1,6 @@
 import type { Domain } from "../../domain/constants.js";
 import { isDomain } from "../../domain/constants.js";
-import type { VoiceRequestResult } from "../voice-request.js";
+import type { VoiceRequestResult } from "../voice/voice-request.js";
 import { NAO_INFORMADO, type ItemExtraido } from "./extract.js";
 import {
   chooseMeeting,

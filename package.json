@@ -12,10 +12,12 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json",
-    "test": "npm run build && node --disable-warning=ExperimentalWarning --test dist/tests/*.test.js",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "test": "npm run check:architecture && npm run test:architecture && npm run build && node --disable-warning=ExperimentalWarning --test dist/tests/*.test.js",
     "moah": "node --disable-warning=ExperimentalWarning dist/src/cli/main.js",
-    "validar-llm": "node --disable-warning=ExperimentalWarning dist/src/cli/validate-local.js"
+    "validar-llm": "node --disable-warning=ExperimentalWarning dist/src/cli/validate-local.js",
+    "check:architecture": "node scripts/architecture/check.mjs",
+    "test:architecture": "node --test scripts/architecture/check.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

@@ -8,7 +8,7 @@ import { civilToday, addCivilDays } from "../../domain/time.js";
 import type { YogurtConfig } from "../../infrastructure/config.js";
 import { yogurtAccessOff, yogurtSession, type YogurtCall, type YogurtToolResult } from "../../infrastructure/yogurt/client.js";
 import { resolveYogurtSocket } from "../../infrastructure/yogurt/paths.js";
-import { findRecordByRef, registerRecord, type WorkLogContext } from "../work-log.js";
+import { findRecordByRef, registerRecord, type WorkLogContext } from "../memory/work-log.js";
 import { validateRecord } from "../../domain/validate.js";
 import {
   NAO_INFORMADO,

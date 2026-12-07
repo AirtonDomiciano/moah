@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerWeather, weatherIsFresh } from "../src/application/weather-dialogue.js";
-import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../src/application/voice-dialogue.js";
+import { answerWeather, weatherIsFresh } from "../src/application/agenda/weather-dialogue.js";
+import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../src/application/voice/voice-dialogue.js";
 import type { LlmProvider, LlmCompletionRequest } from "../src/domain/llm.js";
 import { cliWorkspace } from "./helpers.js";
 import path from "node:path";

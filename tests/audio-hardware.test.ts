@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseWpctl, runGreetingProbe } from "../src/infrastructure/audio-hardware.js";
+import { parseWpctl, runGreetingProbe } from "../src/infrastructure/audio/audio-hardware.js";
 import { runCli, cliWorkspace } from "./helpers.js";
 
 const STATUS = `

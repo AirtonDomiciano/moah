@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { claimDueAgendaNotice, settleAgendaNotice, syncImexAgendaNotices } from "../src/application/agenda-notices.js";
-import { listJobsByKind } from "../src/application/jobs.js";
+import { claimDueAgendaNotice, settleAgendaNotice, syncImexAgendaNotices } from "../src/application/agenda/agenda-notices.js";
+import { listJobsByKind } from "../src/application/runtime/jobs.js";
 import {
   applyMeetingReply,
   findOccurrence,
@@ -9,8 +9,8 @@ import {
   recordMeetSignal,
   speechForNotice,
   validateSignalMessage,
-} from "../src/application/meeting-followup.js";
-import { handleVoiceRequest } from "../src/application/voice-request.js";
+} from "../src/application/agenda/meeting-followup.js";
+import { handleVoiceRequest } from "../src/application/voice/voice-request.js";
 import { GOOGLE_CONNECT_SCOPES, writeTokens } from "../src/infrastructure/google/oauth.js";
 import { cliWorkspace } from "./helpers.js";
 

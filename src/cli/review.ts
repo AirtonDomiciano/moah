@@ -1,9 +1,9 @@
 import os from "node:os";
-import { delegateReview } from "../application/review-delegation.js";
+import { delegateReview } from "../application/actions/review-delegation.js";
 import type { ReviewReport } from "../domain/review.js";
 import { reviewWorkItemId } from "../domain/review.js";
 import { AppError } from "../domain/errors.js";
-import { cursorReviewExecutor, cursorReviewProbe, inspectCursorReview } from "../infrastructure/cursor-review.js";
+import { cursorReviewExecutor, cursorReviewProbe, inspectCursorReview } from "../infrastructure/review/cursor-review.js";
 import { resolveReviewSettings, type ReviewConfig } from "../infrastructure/config.js";
 import { one, rejectUnknown, type ParsedArgs } from "./parse-args.js";
 import { printJson } from "./present.js";
