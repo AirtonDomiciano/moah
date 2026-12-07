@@ -284,6 +284,15 @@ Data: 03/11/2026. Origem: proposta técnica depois da prova de hardware. Respons
 - **Comportamento:** “MOAH” abre a sessão. Os turnos seguintes não repetem o nome. O contexto temporário guarda assunto, US, pergunta e ações já encaminhadas, e sai ao encerrar. Trinta segundos contínuos sem fala do usuário, só na espera, voltam à palavra de ativação sem aviso. A pausa entre palavras continua no silêncio curto. “Obrigado, era isso.” e as outras despedidas fecham com “Até depois.” Uma pergunta sobre encerrar não fecha. “Obrigado, agora revisa outra US” continua.
 - **Aceite observável:** `npm test` e `python3 scripts/voz/test_sessao_conversa.py` no Python do runtime de voz. No Debian, o roteiro falado de [voz](docs/operacao/voz.md). Relato: [2026-12-04-001](cursror-dev/execucoes/2026-12-04-001-conversa-continua.md). Decisão: [ADR 0023](docs/arquitetura/decisoes/0023-conversa-de-voz-continua.md).
 
+## MOAH-048 — Assistente geral com contextos especializados
+
+- **Data:** 07/12/2026.
+- **Origem:** pedido explícito de Airton.
+- **Estado:** implementado no teste automático. Pesquisa na internet e memória de inglês não existem. Modelo real e microfone não validados.
+- **Responsabilidade:** interpretação de cada turno. Imex, Aluai e inglês não limitam os assuntos.
+- **Comportamento:** contextos e ferramentas vêm de catálogos. Imex, Aluai e inglês são registros iniciais. Um pedido pode recuperar memória, usar ferramenta e responder em sequência. Contexto ou ferramenta sugeridos pelo modelo não são criados. A confirmação segue a política da ferramenta.
+- **Aceite observável:** `node --test dist/tests/contextual-dialogue.test.js`. Decisão operacional: [diálogo contextual](docs/operacao/dialogo-contextual.md).
+
 ## MOAH-047 — Interpretação de fala incerta
 
 - **Data:** 07/12/2026.

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import tempfile
 import time
 import wave
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import numpy as np
@@ -275,9 +276,9 @@ def _self_test() -> None:
     assert fases[:4] == ["saudacao", "ouvindo", "transcrevendo", "executando"], fases
     assert "falando" in fases
     assert fases[-1] == "aguardando", fases
-    assert "Comando não disponível." in saida
+    assert "O modelo de linguagem está indisponível." in saida
     assert falas[0] == "Estou aqui."
-    assert falas[-1] == "Esse comando ainda não está disponível."
+    assert falas[-1] == "O modelo de linguagem está indisponível."
     falando = [json.loads(linha) for linha in saida.splitlines() if linha.startswith("{") and '"falando"' in linha]
     assert falando[-1]["texto"] == "abre a porta"
     assert "abre a porta" not in falas
@@ -416,6 +417,54 @@ def _dominio_do_pedido() -> None:
     assert chamadas[1][chamadas[1].index("--dominio") + 1] == "pessoal"
 
 
+def _diagnostico_no_processo_principal() -> None:
+    import pedido_cli
+
+    anterior_diag = os.environ.get("MOAH_DIALOGUE_DIAGNOSTICS")
+    anterior_modelo = os.environ.get("MOAH_LLM_PROVIDER")
+    os.environ["MOAH_DIALOGUE_DIAGNOSTICS"] = "1"
+    os.environ["MOAH_LLM_PROVIDER"] = "openai-compatible"
+    vistos: dict[str, object] = {}
+
+    def run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        vistos["env"] = kwargs.get("env")
+        stderr = "\n".join(
+            [
+                '{"evento":"dialogo","origem":"modelo","decisao":"resposta","provedor":"openai-compatible","modelo":"local","duracaoMs":12,"etapa":"inferencia","categoria":null,"mensagem":"Boa!"}',
+                "falha interna",
+            ]
+        )
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"terminal":"ok","speak":"Que bom.","conversa":"aberta"}', stderr=stderr)
+
+    original = pedido_cli.subprocess.run
+    pedido_cli.subprocess.run = run
+    buffer = io.StringIO()
+    try:
+        with redirect_stderr(buffer):
+            fala, erro, encerrar = pedido_cli.consultar_pedido("Boa!", "pessoal", Path("/tmp/moah-dialogo-teste.json"))
+    finally:
+        pedido_cli.subprocess.run = original
+        if anterior_diag is None:
+            os.environ.pop("MOAH_DIALOGUE_DIAGNOSTICS", None)
+        else:
+            os.environ["MOAH_DIALOGUE_DIAGNOSTICS"] = anterior_diag
+        if anterior_modelo is None:
+            os.environ.pop("MOAH_LLM_PROVIDER", None)
+        else:
+            os.environ["MOAH_LLM_PROVIDER"] = anterior_modelo
+    assert fala == "Que bom." and erro is None and encerrar is False
+    saida = buffer.getvalue()
+    assert '"origem": "modelo"' in saida or '"origem":"modelo"' in saida
+    assert "Boa!" not in saida
+    assert "mensagem" not in saida
+    assert "falha interna" not in saida
+    ambiente = vistos["env"]
+    assert isinstance(ambiente, dict)
+    assert ambiente["MOAH_DIALOGUE_DIAGNOSTICS"] == "1"
+    assert ambiente["MOAH_LLM_PROVIDER"] == "openai-compatible"
+
+
 if __name__ == "__main__":
     _self_test()
     _dominio_do_pedido()
+    _diagnostico_no_processo_principal()

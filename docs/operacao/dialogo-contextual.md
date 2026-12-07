@@ -1,8 +1,16 @@
 # Diálogo contextual
 
-Implementação de 07/12/2026. O modelo configurado na CLI recebe os últimos 12 turnos, domínio e proposta pendente. Produz JSON validado: resposta, esclarecimento ou pedido de capacidade. O runtime converte capacidades conhecidas em pedidos para os executores existentes. Não há execução de ferramentas arbitrárias.
+O MOAH é assistente geral de Airton. Imex, Aluai e inglês são os primeiros registros do catálogo, não uma lista fixa. Um contexto novo entra com identificador, descrição, fonte de memória, capacidades e domínios permitidos. O prompt central não cita esses nomes e não ganha um condicional por contexto.
 
-Capacidades iniciais: relógio, agenda hoje/amanhã, pendências, checkpoint, resumo por data, criação de lembrete e review Imex. Outros pedidos recebem explicação ou esclarecimento; este capítulo não adiciona novas integrações. Review e lembrete propostos pelo modelo exigem confirmação do pedido exato. A pergunta de esclarecimento e sua resposta ficam no histórico. Recusas e mudanças de assunto substituem a proposta, sem executá-la.
+As etapas responder, esclarecer, recuperar, usar ferramenta e propor ação podem ocorrer em sequência. O modelo recebe o catálogo, sem o conteúdo da memória. O código lê só os identificadores pedidos que existem e que a sessão autoriza. Contexto desconhecido não é cadastrado. Ferramenta ausente não é criada. A confirmação segue o campo da ferramenta, não uma confirmação universal.
+
+Pesquisa na internet continua indisponível.
+
+Pesquisa na internet não está implementada. Fato atual, como estreia ou lançamento, recebe a limitação e nenhuma data inventada. A pergunta pública não leva histórico, US nem proposta da conversa anterior para o modelo. Dados de Imex ou Aluai só são lidos na sessão daquele domínio. O contexto de inglês ainda não tem memória ligada.
+
+Implementação anterior, de 07/12/2026: o modelo configurado recebe o recorte do turno e devolve JSON. O runtime valida a decisão. Não há execução de ferramentas arbitrárias.
+
+Ferramentas já existentes: relógio, agenda hoje/amanhã, pendências, checkpoint, resumo por data, criação de lembrete e review Imex. Assunto fora dessa lista pode ser respondido pelo modelo. Este capítulo não adiciona pesquisa na internet nem a memória de inglês. Review e lembrete propostos pelo modelo exigem confirmação do pedido exato. A pergunta de esclarecimento e sua resposta ficam no histórico. Recusas e mudanças de assunto substituem a proposta, sem executá-la.
 
 Respostas explicativas não disparam ferramentas. Resultado anterior é incluído no histórico; o modelo recebe instrução para não afirmar execução sem evidência. Essa instrução não garante precisão factual do modelo.
 

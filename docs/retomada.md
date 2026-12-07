@@ -1,5 +1,9 @@
 # Ponto de retomada do MOAH
 
+## Assistente geral — 07/12/2026
+
+Contextos são um catálogo extensível. Imex, Aluai e inglês são os registros iniciais. Um quarto contexto sintético entra sem mudar o prompt central. Pesquisa na internet não existe. Ver [diálogo](operacao/dialogo-contextual.md). Modelo real e microfone não validados.
+
 ## Diálogo geral — 07/12/2026
 
 Camada contextual sobre da5f187; ver [operação](operacao/dialogo-contextual.md). Modelo/GPU e headset real não validados.

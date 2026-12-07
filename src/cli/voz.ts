@@ -11,8 +11,7 @@ import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSam
 import { playbackTarget, probeHeadset } from "../infrastructure/audio-probe.js";
 import { loadConfig, resolveReviewSettings } from "../infrastructure/config.js";
 import { cursorReviewExecutor, cursorReviewProbe } from "../infrastructure/cursor-review.js";
-import { createLlmProvider, readApiKey } from "../infrastructure/llm/create-provider.js";
-import { resolveLlmSettings } from "../infrastructure/llm/settings.js";
+import { resolveVoiceModel } from "../application/voice-model.js";
 import { resolveDirs } from "../infrastructure/paths.js";
 import { validateSessions } from "../infrastructure/voice-validate.js";
 import { correctedModelPath, runVoiceScript, trainedModelPath, voiceDirectory } from "../infrastructure/wake-command.js";
@@ -62,6 +61,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     }
     const dirs = resolveDirs();
     const config = loadConfig(dirs.configDir);
+    const modelo = resolveVoiceModel(config.llm, process.env);
     const voiceContext = { dataDir: dirs.dataDir, timeZone: config.timezone, now: () => new Date() };
     if (dialogo === null) {
       printJson(
@@ -70,7 +70,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
           domain: dominioRaw,
           text: texto,
           google: config.google,
-          provider: voiceProvider(config.llm),
+          provider: modelo.provider,
           yogurt: config.yogurt,
         }),
       );
@@ -83,7 +83,8 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       text: texto,
       state: readDialogueFile(dialogo),
       google: config.google,
-      provider: voiceProvider(config.llm),
+      provider: modelo.provider,
+      modeloFalha: modelo.falha,
       yogurt: config.yogurt,
       review: {
         probe: cursorReviewProbe(reviewSettings),
@@ -370,18 +371,6 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     "Uso: moah voz estado|pedido|simular|hardware|uso|ouvir|lembrete|aviso|avisos|escutar|coletar|validar.",
     "validation",
   );
-}
-
-function voiceProvider(llm: ReturnType<typeof loadConfig>["llm"]) {
-  try {
-    const settings = resolveLlmSettings(llm, process.env, null);
-    if (settings.provider === "simulator") {
-      return null;
-    }
-    return createLlmProvider(settings, readApiKey(process.env));
-  } catch {
-    return null;
-  }
 }
 
 function normalizarSessao(valor: string): string {
