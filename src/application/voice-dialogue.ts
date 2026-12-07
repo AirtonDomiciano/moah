@@ -230,6 +230,7 @@ export async function executeDialogueTurn(input: {
     decisao: "comando",
     etapa: input.provider ? "deterministico" : (input.modeloFalha?.etapa ?? "provedor"),
     categoria: (input.provider ? null : (input.modeloFalha?.categoria ?? "modelo_indisponivel")) as string | null,
+    modelo: input.provider?.model ?? null,
   };
   let text = input.text;
   let session = cloneDialogue(input.state);
@@ -257,6 +258,7 @@ export async function executeDialogueTurn(input: {
     } else if (input.provider && !isClosingUtterance(normalized) && !mentionsReview(normalized) && !session.proposta) {
       try {
         const interpretation = await interpretConversation(input.provider, input.domain, session, text, input.catalogo ?? defaultContextCatalog());
+        trace.modelo = interpretation.modelo ?? trace.modelo;
         const applied = await applyConversation(input, session, text, normalized, interpretation);
         trace.origem = "modelo";
         trace.decisao = applied.decisao;
@@ -281,7 +283,7 @@ export async function executeDialogueTurn(input: {
         origem: trace.origem,
         decisao: trace.decisao,
         provedor: input.provider?.id ?? null,
-        modelo: input.provider?.model ?? null,
+        modelo: trace.modelo,
         duracaoMs: Date.now() - started,
         etapa: trace.etapa,
         categoria: trace.categoria,
@@ -742,7 +744,7 @@ type DialogueStage =
   | { tipo: "recuperar"; contextos: string[]; consulta: string }
   | { tipo: "ferramenta"; acao: string; valor: string };
 
-type ConversationInterpretation = { etapas: DialogueStage[] };
+type ConversationInterpretation = { etapas: DialogueStage[]; modelo: string | null };
 
 function onlyStage<T extends DialogueStage["tipo"]>(
   interpretation: ConversationInterpretation,
@@ -834,7 +836,7 @@ async function runDeterministic(
     const speak = degradationSpeech(categoria);
     return {
       decisao: "degradado",
-      result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, state, "aberta"),
+      result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, state, "encerrada"),
     };
   }
   return { decisao: result.tool || result.status === "ok" ? "pedido" : "comando", result: finish(result, state, "aberta") };
@@ -949,38 +951,24 @@ async function executePlan(
       result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta"),
     };
   }
-  let toolSpeech: string | null = null;
+  const falasFerramenta: string[] = [];
   let toolStatus: VoiceRequestResult["status"] = "ok";
   let toolName: string | null = null;
+  let bloqueio: string | null = null;
   for (const etapa of tools) {
     const spec = toolSpec(etapa.acao);
     if (!spec) {
-      const speak = "Essa capacidade não existe.";
-      return {
-        decisao: "indisponivel",
-        result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta"),
-      };
+      bloqueio = "Essa capacidade não existe.";
+      continue;
     }
-    if (spec.confirmacao === "deny") {
-      return {
-        decisao: "limitacao",
-        result: finish({ status: "unavailable", terminal: WEB_SEARCH_LIMIT, speak: WEB_SEARCH_LIMIT, tool: null }, pushTurn(session, text, null), "aberta"),
-      };
-    }
-    if (!toolAllowed(catalog, etapa.acao, input.domain)) {
-      const speak = "Essa capacidade não está disponível nesta sessão.";
-      return {
-        decisao: "indisponivel",
-        result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta"),
-      };
+    if (spec.confirmacao === "deny" || !toolAllowed(catalog, etapa.acao, input.domain)) {
+      bloqueio = spec.confirmacao === "deny" ? WEB_SEARCH_LIMIT : "Essa capacidade não está disponível nesta sessão.";
+      continue;
     }
     const canonical = canonicalRequest(etapa.acao, etapa.valor);
     if (canonical.kind === "absent") {
-      const speak = "Essa capacidade não existe.";
-      return {
-        decisao: "indisponivel",
-        result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta"),
-      };
+      bloqueio = "Essa capacidade não existe.";
+      continue;
     }
     if (canonical.kind === "missing") {
       session.propostaGeral = null;
@@ -1010,19 +998,31 @@ async function executePlan(
       ...(input.yogurt ? { yogurt: input.yogurt } : {}),
       ...(input.yogurtReader ? { yogurtReader: input.yogurtReader } : {}),
     });
-    toolSpeech = result.speak ?? result.terminal;
-    toolStatus = result.status;
-    toolName = result.tool;
     if (etapa.acao === "yogurt" && result.speak === VOICE_COMMAND_UNAVAILABLE_SPEECH && result.tool === null) {
       const speak = "Qual reunião do Yogurt você quer consultar?";
       session.esclarecimento = { pergunta: speak, hipotese: null };
       return { decisao: "esclarecer", result: finish({ status: "ok", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta") };
     }
+    const fala = result.speak ?? result.terminal;
+    if (fala) {
+      falasFerramenta.push(fala);
+    }
+    toolStatus = result.status;
+    toolName = result.tool;
   }
   const partes = [
     ...access.lidos.map((item) => item.texto),
-    ...(toolSpeech ? [toolSpeech] : []),
+    ...falasFerramenta,
   ];
+  if (partes.length > 0 && bloqueio === WEB_SEARCH_LIMIT) {
+    partes.push(WEB_SEARCH_LIMIT);
+  }
+  if (partes.length === 0 && bloqueio) {
+    return {
+      decisao: bloqueio === WEB_SEARCH_LIMIT ? "limitacao" : "indisponivel",
+      result: finish({ status: "unavailable", terminal: bloqueio, speak: bloqueio, tool: null }, pushTurn(session, text, null), "aberta"),
+    };
+  }
   if (access.indisponiveis.length > 0 && partes.length === 0) {
     const speak = "Esse contexto não está disponível nesta sessão.";
     return {
@@ -1101,7 +1101,7 @@ async function interpretConversation(
   if (etapas.length === 0 || etapas.length > 4) {
     throw new DialogueContractError();
   }
-  return { etapas };
+  return { etapas, modelo: result.model || null };
 }
 
 function parseStages(record: Record<string, unknown>): DialogueStage[] {

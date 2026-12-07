@@ -2,7 +2,7 @@
 
 O MOAH é assistente geral de Airton. Imex, Aluai e inglês são os primeiros registros do catálogo, não uma lista fixa. Um contexto novo entra com identificador, descrição, fonte de memória, capacidades e domínios permitidos. O prompt central não cita esses nomes e não ganha um condicional por contexto.
 
-As etapas responder, esclarecer, recuperar, usar ferramenta e propor ação podem ocorrer em sequência. O modelo recebe o catálogo, sem o conteúdo da memória. O código lê só os identificadores pedidos que existem e que a sessão autoriza. Contexto desconhecido não é cadastrado. Ferramenta ausente não é criada. A confirmação segue o campo da ferramenta, não uma confirmação universal.
+As etapas responder, esclarecer, recuperar, usar ferramenta e propor ação podem ocorrer em sequência. O modelo recebe o catálogo, sem o conteúdo da memória. O código lê cada fonte pedida cuja permissão inclui a sessão. Contextos diferentes podem ser combinados quando cada um está autorizado. Uma fonte recusada não apaga as demais e o conteúdo recusado não entra na resposta. Contexto desconhecido não é cadastrado. Ferramenta ausente não é criada. A confirmação segue o campo da ferramenta, não uma confirmação universal.
 
 Pesquisa na internet continua indisponível.
 
@@ -27,7 +27,7 @@ npm run moah -- voz uso --dominio imex
 
 O arquivo de teste contém conversa: não versionar e excluir após o teste. A conversa geral da CLI sem --dialogo mantém o caminho anterior; esta camada é compartilhada pelos turnos de voz e texto com sessão.
 
-Limites: não há benchmark do modelo real; consultas ao Yogurt continuam disponíveis pelo caminho determinístico, mas não foram incluídas no catálogo semântico inicial. Correções de lembretes existentes e outros comandos específicos mantêm seus parsers; não há garantia de cobertura geral. Sem modelo disponível os comandos reconhecidos continuam determinísticos; solicitações não reconhecidas pedem reformulação. Precisão e latência reais precisam ser medidas na máquina de Airton.
+Limites: não há benchmark do modelo real; consultas ao Yogurt continuam disponíveis pelo caminho determinístico, mas não foram incluídas no catálogo semântico inicial. Correções de lembretes existentes e outros comandos específicos mantêm seus parsers; não há garantia de cobertura geral. Sem modelo disponível os comandos reconhecidos continuam determinísticos e a sessão de voz segue. Pedido que só o modelo atenderia diz que ele está indisponível, ou que não respondeu, e a sessão volta a esperar o nome. Precisão e latência reais precisam ser medidas na máquina de Airton.
 
 ## Encerramento e diagnóstico
 

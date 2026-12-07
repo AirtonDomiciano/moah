@@ -1,5 +1,25 @@
 # Ponto de retomada do MOAH
 
+## Provedor e ciclo de voz — 07/12/2026
+
+`moah voz uso` falou “O modelo de linguagem está indisponível.” e voltou a `ouvindo` no mesmo turno. A causa do texto é a configuração desta máquina: `~/.config/moah/config.json` não tem bloco `llm`, nenhuma `MOAH_LLM_*` está definida, e `resolveVoiceModel` trata o simulador padrão como provedor ausente (`etapa=provedor`, `categoria=modelo_indisponivel`). Não houve chamada HTTP. Ollama não está no `PATH`, a unidade de usuário está inativa, a porta 11434 não escuta e `/media/projetos/models/ollama` não existe. “Boa!” não é comando determinístico, então `degradationSpeech` em `src/application/voice-dialogue.ts` produz essa frase.
+
+O ciclo vinha da conversa contínua: essa falha devolvia `conversa=aberta` e `conduzir_pedido` reabria o microfone depois da síntese. O microfone fica fechado durante a fala; a cauda anterior à saudação só entra no primeiro pedido. O áudio seguinte é uma captura nova, então a resposta do alto-falante ou a fala seguinte podia virar outro pedido e repetir o erro. A falha do modelo agora devolve `conversa=encerrada`: o laço fala o erro uma vez e volta a `aguardando`, exigindo nova ativação. Relógio e os outros comandos determinísticos continuam com a sessão aberta. O microfone ainda não foi exercitado nesta correção.
+
+`verificador=teste` não é só registro. Com fala no clipe, o modo libera a decisão (`permitir=True`) e o score ainda precisa passar do limiar 0,95; abaixo disso não há saudação. O modo não grava `validado`. O manifesto local segue `validado: false`, `limiarOperacional: null`, `limiarCalibrado: 0.8`. Produção, com esse manifesto, rejeita por `modelo_nao_validado` e não saúda:
+
+```bash
+npm run moah -- voz escutar --habilitar sim --microfone jbl --confirmar-ativacao acustico --modo-verificador producao --diagnostico sim
+```
+
+O laço diário continua:
+
+```bash
+npm run moah -- voz uso
+```
+
+Para o modelo responder conversa geral, o servidor compatível precisa estar no ar e a configuração precisa apontar para ele, como em [conversa](operacao/conversa.md). `npm run validar-llm` é a avaliação desse endpoint, separada do microfone.
+
 ## Assistente geral — 07/12/2026
 
 Contextos são um catálogo extensível. Imex, Aluai e inglês são os registros iniciais. Um quarto contexto sintético entra sem mudar o prompt central. Pesquisa na internet não existe. Ver [diálogo](operacao/dialogo-contextual.md). Modelo real e microfone não validados.

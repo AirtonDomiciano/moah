@@ -266,15 +266,17 @@ def _self_test() -> None:
     assert escutar._falar_etapa.__kwdefaults__ == {"transcricao": None}
 
     fala = _quadros_fala("abre a porta")
+    seguinte = _quadros_fala("continua o assunto")
     saida, falas, stt = _rodar(
         "abre a porta",
         None,
         True,
-        quadros=[*fala, *[_mudo() for _ in range(12)]],
+        quadros=[*fala, *[_mudo() for _ in range(12)], *seguinte, *[_mudo() for _ in range(12)]],
     )
     fases = _fases(saida)
     assert fases[:4] == ["saudacao", "ouvindo", "transcrevendo", "executando"], fases
     assert "falando" in fases
+    assert fases.count("ouvindo") == 1, fases
     assert fases[-1] == "aguardando", fases
     assert "O modelo de linguagem está indisponível." in saida
     assert falas[0] == "Estou aqui."

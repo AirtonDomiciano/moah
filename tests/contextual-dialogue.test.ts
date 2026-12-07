@@ -235,6 +235,7 @@ test("sem modelo a conversa não vira comando indisponível e o relógio continu
   try {
     const reaction = await executeDialogueTurn({ ...base, state: emptyDialogue(), text: "Boa!" });
     assert.equal(reaction.speak, "O modelo de linguagem está indisponível.");
+    assert.equal(reaction.conversa, "encerrada");
     assert.notEqual(reaction.speak, VOICE_COMMAND_UNAVAILABLE_SPEECH);
     const capable = await executeDialogueTurn({ ...base, state: reaction.dialogo, text: "O que você pode fazer?" });
     assert.match(capable.speak ?? "", /code review/);
@@ -279,6 +280,7 @@ test("falha de inferência preserva o relógio e o diagnóstico não traz a fala
       text: "Que horas são?",
     });
     assert.match(clock.speak ?? "", /horas/);
+    assert.equal(clock.conversa, "aberta");
     const lost = await executeDialogueTurn({
       context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date("2026-12-07T18:00:00.000Z") },
       domain: "pessoal",
@@ -288,6 +290,7 @@ test("falha de inferência preserva o relógio e o diagnóstico não traz a fala
       text: "Boa!",
     });
     assert.equal(lost.speak, "O modelo não respondeu.");
+    assert.equal(lost.conversa, "encerrada");
     const joined = chunks.join("");
     assert.match(joined, /"categoria":"falha_inferencia"/);
     assert.match(joined, /"etapa":"inferencia"/);
@@ -470,6 +473,85 @@ test("um contexto sintético entra no catálogo sem lógica nova e a conversa ge
     assert.equal(catalog.contextos.length, before);
     assert.equal(catalog.contextos.some((item) => item.id === "laboratorio"), false);
   } finally {
+    workspace.cleanup();
+  }
+});
+
+test("fontes de contextos diferentes se combinam quando cada permissão autoriza", async () => {
+  const workspace = cliWorkspace();
+  let cofre = 0;
+  const catalog = extendCatalog(
+    extendCatalog(
+      defaultContextCatalog(),
+      {
+        id: "horta",
+        descricao: "Horta",
+        fonte: "memoria:horta",
+        capacidades: [],
+        dominios: ["pessoal"],
+        privado: true,
+      },
+      { fonte: "memoria:horta", read: () => "Há tomates no canteiro 2." },
+    ),
+    {
+      id: "oficina",
+      descricao: "Oficina compartilhada",
+      fonte: "memoria:oficina",
+      capacidades: [],
+      dominios: ["pessoal", "imex"],
+      privado: true,
+    },
+    { fonte: "memoria:oficina", read: () => "A plaina está na bancada." },
+  );
+  const comCofre = extendCatalog(catalog, {
+    id: "cofre",
+    descricao: "Cofre da Aluai",
+    fonte: "memoria:cofre",
+    capacidades: [],
+    dominios: ["aluai"],
+    privado: true,
+  }, { fonte: "memoria:cofre", read: () => { cofre += 1; return "Segredo da Aluai 999."; } });
+  const provider: LlmProvider = {
+    id: "openai-compatible",
+    model: "modelo-da-resposta",
+    async complete() {
+      return {
+        provider: "openai-compatible",
+        model: "modelo-da-resposta",
+        content: JSON.stringify({ etapas: [{ tipo: "recuperar", contextos: ["horta", "oficina", "cofre"], consulta: "estado" }, { tipo: "ferramenta", acao: "web", valor: "" }] }),
+        toolCalls: [],
+      };
+    },
+  };
+  const chunks: string[] = [];
+  const original = process.stderr.write.bind(process.stderr);
+  process.env.MOAH_DIALOGUE_DIAGNOSTICS = "1";
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    chunks.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const result = await executeDialogueTurn({
+      context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date() },
+      domain: "pessoal",
+      google: { clientId: null, clientSecret: null, calendarios: {} },
+      provider,
+      catalogo: comCofre,
+      state: emptyDialogue(),
+      text: "Junta a horta e a oficina.",
+    });
+    assert.match(result.speak ?? "", /canteiro 2/);
+    assert.match(result.speak ?? "", /plaina/);
+    assert.match(result.speak ?? "", /Não tenho pesquisa na internet/);
+    assert.equal(result.speak?.includes("999"), false);
+    assert.equal(cofre, 0);
+    const diag = chunks.join("");
+    assert.match(diag, /"modelo":"modelo-da-resposta"/);
+    assert.match(diag, /"duracaoMs":\d+/);
+    assert.match(diag, /"provedor":"openai-compatible"/);
+  } finally {
+    process.stderr.write = original;
+    delete process.env.MOAH_DIALOGUE_DIAGNOSTICS;
     workspace.cleanup();
   }
 });
