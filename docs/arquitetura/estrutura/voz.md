@@ -4,7 +4,7 @@ O adaptador de captura fornece áudio. O detector emite uma ativação. A sessã
 
 | Cenário | Comportamento esperado |
 | --- | --- |
-| Usuário chama MOAH | Detectar localmente, falar “Estou aqui” e abrir a sessão. Os turnos seguintes não repetem o nome. “Que horas são?” responde o relógio local, sem LLM |
+| Usuário chama MOAH | Detectar localmente, falar “Estou aqui” e abrir a sessão. Os turnos seguintes não repetem o nome. “Que horas são?” responde o relógio local, sem LLM. Review explícito segue direto. Review com palavra incerta pergunta antes de encaminhar |
 | Música, conversa ou saudação toca | Medir falsos disparos e impedir que a própria saída reative a sessão. Ruído sem presença de fala não prolonga a sessão |
 | Pedido fica em silêncio | Cerca de 30 s contínuos sem fala do usuário, só na espera, voltam ao nome sem aviso. A pausa entre palavras continua no silêncio curto |
 | Microfone indisponível ou desligado | Mostrar `entrada=ausente`, liberar a captura e esperar sem encerrar o processo. Na volta, retomar essa entrada |

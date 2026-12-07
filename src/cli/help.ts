@@ -98,6 +98,7 @@ Arquivos:
   voz.saida opcional: trecho do nome da saída de áudio. Omissão usa o sink padrão do PipeWire. Não use o id numérico.
   Sem --microfone, moah voz uso e moah voz escutar seguem a entrada padrão do PipeWire e acompanham troca, desconexão e reconexão. --microfone jbl ou camera espera essa entrada e não troca sozinho. A saída não segue o microfone.
   Depois de MOAH, a sessão continua sem repetir o nome. O silêncio de cerca de 30 s sem fala do usuário volta à espera, sem aviso. --dialogo guarda só o contexto temporário dessa sessão e é apagado ao encerrar. A interrupção durante a fala do MOAH não está disponível.
+  Pedido explícito de review segue direto. Fala parecida, com palavra incerta, pergunta antes e só encaminha depois de sim, isso ou pode fazer. A proposta fica na sessão.
   moah reuniao acompanhar fala os avisos da Imex sem esperar o nome MOAH. moah reuniao servico instalar grava a unidade de usuário e não a inicia.
   A extensão extensao/meet-participacao informa chamada ativa. Preparação, espera e aba aberta não contam como entrada.
   yogurt opcional: habilitado (omissão false), socket absoluto ou null, timeoutMs entre 1000 e 120000.
@@ -113,7 +114,7 @@ Arquivos:
   modelsDir é o diretório dos pesos, absoluto e fora do Git. O adaptador HTTP não lê esses arquivos.
   Variáveis: MOAH_LLM_PROVIDER, MOAH_LLM_BASE_URL, MOAH_LLM_MODEL, MOAH_LLM_MODELS_DIR, MOAH_LLM_TIMEOUT_MS, MOAH_LLM_MAX_TOOL_CALLS
   MOAH_LLM_API_KEY, se existir, só vai no cabeçalho Authorization e não entra no arquivo nem no log.
-  Sem configuração, conversar usa o simulador. Os demais comandos não chamam modelo.
+  Sem configuração, conversar usa o simulador. A interpretação de uma fala incerta também. Os demais comandos não chamam modelo.
   governanca é decisão manual na CLI. O modelo não concede, não revoga e não executa.
   Banco: moah.sqlite no diretório de dados. A política não isola o sistema operacional.
 

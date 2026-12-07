@@ -99,7 +99,7 @@ O microfone fecha antes de “Estou aqui.” e antes da resposta. O pedido só c
 
 Despedidas: “Obrigado, era isso.”, “Valeu, pode encerrar.”, “Até depois.”, “Pode descansar.” e “Encerra a conversa.” O MOAH responde “Até depois.” e volta a esperar o nome. “Obrigado, agora revisa outra US” continua e pergunta a nova US. “Como encerrar uma reunião?” não encerra. Se havia uma pergunta pendente, “não, obrigado” encerra.
 
-“Faz um code review” pergunta “Qual é a US?”. No domínio `imex`, o número segue o mesmo encaminhamento de `moah review us`. A mesma US não é enviada de novo só porque ficou no histórico. “E depois veja as pendências dela.” lê as pendências locais que citam essa US. Fora de `imex`, o review não é enviado.
+“Faz um code review” pergunta “Qual é a US?”. “Faça o review da US 32265” encaminha sem perguntar de novo. “Fisqua de review da US32265”, “Xispa o review da US 41002” e “feska o reviu da US 1008” não encaminham: a pergunta é “Airton, você quer que eu faça o code review da US …?”. “Sim”, “isso” e “pode fazer” confirmam. “Não, é a 32266” troca o número. “Não” responde “Tudo bem.”. “Talvez” repete a pergunta. Outro assunto, como “que horas são?”, cancela a proposta. No domínio `imex`, o número confirmado segue o mesmo encaminhamento de `moah review us`. A mesma US não é enviada de novo só porque ficou no histórico. “E depois veja as pendências dela.” lê as pendências locais que citam essa US. Fora de `imex`, o review não é enviado.
 
 A interrupção enquanto o MOAH fala não está disponível: o microfone fica fechado durante a síntese. O teste automático não usa o microfone:
 

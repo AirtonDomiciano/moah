@@ -6,10 +6,32 @@ import type { GoogleConfig, YogurtConfig } from "../infrastructure/config.js";
 import type { YogurtCall } from "../infrastructure/yogurt/client.js";
 import type { LlmProvider } from "../domain/llm.js";
 import { reviewWorkItemId, type ReviewReport } from "../domain/review.js";
+import {
+  extractWorkItemIds,
+  hasUnknownToken,
+  isAmbiguousUtterance,
+  isConfirmUtterance,
+  isExplicitReviewRequest,
+  isRefusalUtterance,
+  looksLikeReviewToken,
+  mayNeedInterpretation,
+  mentionsReview,
+  normalizeUtterance,
+  pointsAtContext,
+  stripWake,
+} from "../domain/speech-text.js";
 import { delegateReview, type ReviewExecutor, type ReviewProbe } from "./review-delegation.js";
 import { answerSpokenRequest } from "./day-routine.js";
 import { listPending, type WorkLogContext } from "./work-log.js";
-import type { VoiceRequestResult } from "./voice-request.js";
+import {
+  ambiguousProposalQuestion,
+  judgeUnclearSpeech,
+  reviewConfirmationQuestion,
+  type ReviewProposal,
+} from "./utterance-interpretation.js";
+import { resolveVoiceIntent, VOICE_COMMAND_UNAVAILABLE_SPEECH, type VoiceRequestResult } from "./voice-request.js";
+
+export { normalizeUtterance };
 
 export const SESSION_FAREWELL = "Até depois.";
 
@@ -24,6 +46,7 @@ export interface VoiceDialogue {
   us: string | null;
   projeto: string | null;
   pergunta: "us" | null;
+  proposta: ReviewProposal | null;
   acoes: string[];
 }
 
@@ -35,7 +58,7 @@ export type DialogueDecision =
   | { kind: "forward"; text: string; state: VoiceDialogue };
 
 export function emptyDialogue(): VoiceDialogue {
-  return { turns: [], assunto: null, us: null, projeto: null, pergunta: null, acoes: [] };
+  return { turns: [], assunto: null, us: null, projeto: null, pergunta: null, proposta: null, acoes: [] };
 }
 
 export function readDialogueFile(file: string): VoiceDialogue {
@@ -54,7 +77,11 @@ export function writeDialogueFile(file: string, state: VoiceDialogue): void {
   fs.writeFileSync(file, `${JSON.stringify(state)}\n`, "utf8");
 }
 
-export function interpretUtterance(state: VoiceDialogue, text: string): DialogueDecision {
+export function interpretUtterance(
+  state: VoiceDialogue,
+  text: string,
+  scope?: { context: WorkLogContext; domain: Domain },
+): DialogueDecision {
   const current = cloneDialogue(state);
   const original = text.trim();
   const norm = stripWake(normalizeUtterance(original));
@@ -66,6 +93,12 @@ export function interpretUtterance(state: VoiceDialogue, text: string): Dialogue
   }
   if (isClosingUtterance(norm)) {
     return { kind: "end", speak: SESSION_FAREWELL, state: emptyDialogue() };
+  }
+  if (current.proposta) {
+    const pending = resolveProposal(current, original, norm, scope);
+    if (pending) {
+      return pending;
+    }
   }
   if (current.pergunta === "us" && isPendingRefusal(norm)) {
     return { kind: "end", speak: SESSION_FAREWELL, state: emptyDialogue() };
@@ -82,6 +115,7 @@ export function interpretUtterance(state: VoiceDialogue, text: string): Dialogue
     remembered.us = null;
     remembered.assunto = "review";
     remembered.pergunta = "us";
+    remembered.proposta = null;
     return {
       kind: "ask",
       speak: "Qual é a US?",
@@ -94,15 +128,25 @@ export function interpretUtterance(state: VoiceDialogue, text: string): Dialogue
       remembered.us = only;
       remembered.pergunta = null;
       remembered.assunto = "review";
+      remembered.proposta = null;
       return { kind: "review", us: only, repetir: asksRepeat(active), state: pushTurn(remembered, original, null) };
     }
   }
   if (wantsReview(active)) {
-    const us = workItemOf(active) ?? (isOtherWorkItem(active) ? null : remembered.us);
+    const ids = extractWorkItemIds(active);
+    if (ids.length > 1) {
+      const speak = "Não entendi qual US.";
+      remembered.assunto = "review";
+      remembered.pergunta = "us";
+      remembered.proposta = null;
+      return { kind: "ask", speak, state: pushTurn(remembered, original, speak) };
+    }
+    const us = ids[0] ?? (isOtherWorkItem(active) ? null : remembered.us);
     if (!us) {
       remembered.assunto = "review";
       remembered.pergunta = "us";
       remembered.us = null;
+      remembered.proposta = null;
       return {
         kind: "ask",
         speak: "Qual é a US?",
@@ -112,6 +156,7 @@ export function interpretUtterance(state: VoiceDialogue, text: string): Dialogue
     remembered.us = us;
     remembered.assunto = "review";
     remembered.pergunta = null;
+    remembered.proposta = null;
     const key = `review:${us}`;
     if (remembered.acoes.includes(key) && !asksRepeat(active)) {
       const speak = `O review da US ${us} já foi encaminhado nesta conversa.`;
@@ -140,7 +185,10 @@ export async function executeDialogueTurn(input: {
   fetchImpl?: typeof fetch;
   review?: { probe: ReviewProbe; executor: ReviewExecutor } | null;
 }): Promise<VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue }> {
-  const decision = interpretUtterance(input.state, input.text);
+  let decision = interpretUtterance(input.state, input.text, { context: input.context, domain: input.domain });
+  if (decision.kind === "forward" && mayNeedInterpretation(stripWake(normalizeUtterance(input.text)))) {
+    decision = await clarifyUnclear(input.domain, input.text, decision.state, input.provider);
+  }
   if (decision.kind === "end") {
     return {
       status: "ok",
@@ -344,11 +392,127 @@ function pushTurn(state: VoiceDialogue, usuario: string, moah: string | null): V
 
 function remember(state: VoiceDialogue, norm: string): VoiceDialogue {
   const next = cloneDialogue(state);
-  const us = workItemOf(norm);
-  if (us && /\bus\b/.test(norm)) {
+  const ids = extractWorkItemIds(norm);
+  const us = ids.length === 1 ? ids[0] : null;
+  if (us && /\bus/.test(norm)) {
     next.us = us;
   }
   return next;
+}
+
+function resolveProposal(
+  state: VoiceDialogue,
+  original: string,
+  norm: string,
+  scope?: { context: WorkLogContext; domain: Domain },
+): DialogueDecision | null {
+  const proposta = state.proposta;
+  if (!proposta) {
+    return null;
+  }
+  if (scope && isTopicChange(resolveVoiceIntent(scope.context, scope.domain, original))) {
+    state.proposta = null;
+    return null;
+  }
+  if (isExplicitReviewRequest(norm)) {
+    state.proposta = null;
+    return null;
+  }
+  if (isConfirmUtterance(norm) || (isConfirmPrefix(norm) && sameWorkItem(norm, proposta.us))) {
+    return acceptProposal(state, original, proposta.us, norm);
+  }
+  if (isRefusalUtterance(norm)) {
+    const speak = "Tudo bem.";
+    const next = { ...state, proposta: null, pergunta: null };
+    return { kind: "ask", speak, state: pushTurn(next, original, speak) };
+  }
+  if (/\boutra us\b/.test(norm) && extractWorkItemIds(norm).length === 0) {
+    const speak = "Qual é a US?";
+    const next = { ...state, proposta: null, us: null, assunto: "review", pergunta: "us" as const };
+    return { kind: "ask", speak, state: pushTurn(next, original, speak) };
+  }
+  const corrected = cleanCorrection(norm, proposta.us);
+  if (corrected) {
+    return acceptProposal(state, original, corrected, norm);
+  }
+  const ids = extractWorkItemIds(norm);
+  const reviewish = mentionsReview(norm) || norm.split(" ").some((token) => looksLikeReviewToken(token));
+  const outraFalaIncerta =
+    !isAmbiguousUtterance(norm) && reviewish && hasUnknownToken(norm) && ids.length === 1 && ids[0] !== proposta.us;
+  if (outraFalaIncerta) {
+    state.proposta = null;
+    return null;
+  }
+  const speak = ambiguousProposalQuestion(proposta.us);
+  return { kind: "ask", speak, state: pushTurn(state, original, speak) };
+}
+
+function acceptProposal(state: VoiceDialogue, original: string, us: string, norm: string): DialogueDecision {
+  const next = { ...state, proposta: null, pergunta: null, us, assunto: "review" };
+  return { kind: "review", us, repetir: asksRepeat(norm), state: pushTurn(next, original, null) };
+}
+
+function isTopicChange(intent: ReturnType<typeof resolveVoiceIntent>): boolean {
+  if (intent.kind === "none") {
+    return false;
+  }
+  if (intent.kind === "unavailable") {
+    return intent.speak !== VOICE_COMMAND_UNAVAILABLE_SPEECH;
+  }
+  return true;
+}
+
+function isConfirmPrefix(norm: string): boolean {
+  return /^(sim|isso|pode fazer|pode|quero|confirma|confirmo)\b/.test(norm);
+}
+
+function sameWorkItem(norm: string, us: string): boolean {
+  const ids = extractWorkItemIds(norm);
+  return ids.length === 0 || (ids.length === 1 && ids[0] === us);
+}
+
+function cleanCorrection(norm: string, current: string): string | null {
+  const ids = extractWorkItemIds(norm);
+  if (ids.length !== 1 || ids[0] === current) {
+    return null;
+  }
+  const id = ids[0] ?? "";
+  const bare = /^(?:a |e |e a |us |a us |numero )?[1-9]\d{2,8}$/.test(norm);
+  const cue =
+    /\b(nao|numero|us|corrige|corrigir|troca|trocar|na verdade|quis dizer|queria|era)\b/.test(norm) ||
+    /^(sim|isso|pode fazer|pode|quero|confirma|confirmo)\b/.test(norm);
+  if (!bare && !cue) {
+    return null;
+  }
+  const tokens = norm.split(" ").filter((token) => token !== id && token !== `us${id}`);
+  const allowed =
+    /^(nao|e|a|o|us|numero|corrige|corrigir|troca|trocar|na|verdade|quis|dizer|queria|era|essa|esse|sim|isso|pode|fazer|quero|confirma|confirmo)$/;
+  if (!bare && tokens.some((token) => !allowed.test(token))) {
+    return null;
+  }
+  return id;
+}
+
+async function clarifyUnclear(
+  domain: Domain,
+  text: string,
+  state: VoiceDialogue,
+  provider: LlmProvider | null,
+): Promise<DialogueDecision> {
+  const judged = await judgeUnclearSpeech({ provider, domain, text, state });
+  if (judged.action === "propose") {
+    const speak = reviewConfirmationQuestion(judged.us);
+    const next = {
+      ...state,
+      assunto: "review",
+      us: judged.us,
+      pergunta: null,
+      proposta: { intencao: "review_us" as const, us: judged.us },
+    };
+    return { kind: "ask", speak, state: withAssistant(next, speak) };
+  }
+  const next = { ...state, proposta: null, pergunta: null };
+  return { kind: "ask", speak: judged.speak, state: withAssistant(next, judged.speak) };
 }
 
 function cloneDialogue(state: VoiceDialogue): VoiceDialogue {
@@ -358,6 +522,7 @@ function cloneDialogue(state: VoiceDialogue): VoiceDialogue {
     us: state.us,
     projeto: state.projeto,
     pergunta: state.pergunta,
+    proposta: state.proposta ?? null,
     acoes: [...state.acoes],
   };
 }
@@ -386,22 +551,20 @@ function parseDialogue(value: unknown): VoiceDialogue {
     us: typeof record.us === "string" ? record.us : null,
     projeto: typeof record.projeto === "string" ? record.projeto : null,
     pergunta: record.pergunta === "us" ? "us" : null,
+    proposta: parseProposal(record.proposta),
     acoes: Array.isArray(record.acoes) ? record.acoes.filter((item): item is string => typeof item === "string") : [],
   };
 }
 
-export function normalizeUtterance(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[?!.,;:]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function stripWake(norm: string): string {
-  return norm.replace(/^moah\s+/, "").trim();
+function parseProposal(value: unknown): ReviewProposal | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (record.intencao !== "review_us" || typeof record.us !== "string" || !/^[1-9]\d{2,8}$/.test(record.us)) {
+    return null;
+  }
+  return { intencao: "review_us", us: record.us };
 }
 
 function isClosingUtterance(norm: string): boolean {
@@ -446,15 +609,11 @@ function restoreRequest(original: string): string {
 }
 
 function wantsReview(norm: string): boolean {
-  return /\bcode review\b/.test(norm) || (/\brevis/.test(norm) && /\b(us|review)\b/.test(norm)) || (/\breview\b/.test(norm) && /\b(faz|fazer|quero|pede|peca)\b/.test(norm));
+  return isExplicitReviewRequest(norm);
 }
 
 function wantsPending(norm: string): boolean {
   return /\bpendenc/.test(norm);
-}
-
-function pointsAtContext(norm: string): boolean {
-  return /\b(dela|dele|dessa|desse|nela|nele|mesma|mesmo)\b/.test(norm);
 }
 
 function isOtherWorkItem(norm: string): boolean {
@@ -470,13 +629,3 @@ function onlyWorkItem(norm: string): string | null {
   return match?.[1] ?? null;
 }
 
-function workItemOf(norm: string): string | null {
-  const labeled = /\bus\s+([1-9]\d{2,8})\b/.exec(norm);
-  if (labeled?.[1]) {
-    return labeled[1];
-  }
-  if (/^(?:a |e |e a |numero |us |a us )?[1-9]\d{2,8}$/.test(norm)) {
-    return onlyWorkItem(norm);
-  }
-  return null;
-}

@@ -27,6 +27,7 @@ Decisões de desenvolvimento do MOAH ficam nesta pasta; ideias e preferências c
 | [0021](0021-delegacao-de-review-imex.md) | Review da IMEX delegado ao Cursor Agent, só análise | Aceita no transporte simulado; review real ainda não executado |
 | [0022](0022-entrada-padrao-do-pipewire.md) | Captura segue a entrada padrão do PipeWire; JBL e webcam ficam explícitos | Aceita na simulação; prova no Debian em aberto |
 | [0023](0023-conversa-de-voz-continua.md) | Depois de MOAH a sessão continua; 30 s sem fala voltam ao nome | Aceita no teste automático; microfone em aberto |
+| [0024](0024-interpretacao-da-fala.md) | Fala incerta vira proposta; o modelo não executa | Aceita no teste automático; microfone em aberto |
 
 ## Processo
 

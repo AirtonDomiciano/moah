@@ -219,6 +219,222 @@ test("o review fora do domínio imex não chama o executor", async () => {
   }
 });
 
+test("fala incerta pede confirmação e só então encaminha o review", async () => {
+  const workspace = cliWorkspace();
+  const seen: number[] = [];
+  const review = {
+    probe: { async inspect() { return ready(); } },
+    executor: {
+      async run(request) {
+        seen.push(request.us);
+        return transport({ stdout: envelope(successBody(request.execucao, request.us)) });
+      },
+    } satisfies ReviewExecutor,
+  };
+  const base = {
+    context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date("2026-12-07T15:00:00.000Z") },
+    domain: "imex" as const,
+    google: { clientId: null, clientSecret: null, calendarios: {} },
+    provider: null,
+    review,
+  };
+  try {
+    const asked = await executeDialogueTurn({ ...base, text: "Moa, Fisqua de review da US32265.", state: emptyDialogue() });
+    assert.equal(asked.speak, "Airton, você quer que eu faça o code review da US 32265?");
+    assert.equal(asked.dialogo.proposta?.us, "32265");
+    assert.equal(seen.length, 0);
+    assert.equal(asked.speak?.includes("Fisqua"), false);
+
+    const otherVerb = await executeDialogueTurn({ ...base, text: "Xispa o review da US 41002", state: emptyDialogue() });
+    assert.equal(otherVerb.speak, "Airton, você quer que eu faça o code review da US 41002?");
+    assert.equal(seen.length, 0);
+
+    const misspelled = await executeDialogueTurn({ ...base, text: "feska o reviu da US 1008", state: emptyDialogue() });
+    assert.equal(misspelled.speak, "Airton, você quer que eu faça o code review da US 1008?");
+    assert.equal(seen.length, 0);
+
+    const named = await executeDialogueTurn({ ...base, text: "a US 32291", state: emptyDialogue() });
+    assert.equal(named.speak, "Não entendi o que você quer com a US 32291.");
+    const follow = await executeDialogueTurn({ ...base, text: "fisqua o review dela", state: named.dialogo });
+    assert.equal(follow.speak, "Airton, você quer que eu faça o code review da US 32291?");
+    assert.equal(seen.length, 0);
+
+    const vague = await executeDialogueTurn({ ...base, text: "Fisqua da US 32265", state: emptyDialogue() });
+    assert.equal(vague.speak, "Não entendi o que você quer com a US 32265.");
+    assert.equal(vague.speak?.includes("code review"), false);
+    assert.equal(vague.dialogo.proposta, null);
+
+    const ambiguous = await executeDialogueTurn({ ...base, text: "talvez", state: asked.dialogo });
+    assert.equal(ambiguous.speak, "Não entendi. Você quer que eu faça o code review da US 32265?");
+    assert.equal(seen.length, 0);
+    assert.equal(ambiguous.dialogo.proposta?.us, "32265");
+
+    const confirmed = await executeDialogueTurn({ ...base, text: "Isso.", state: ambiguous.dialogo });
+    assert.deepEqual(seen, [32265]);
+    assert.match(confirmed.speak ?? "", /Review da US 32265 concluído/);
+    assert.equal(confirmed.dialogo.proposta, null);
+
+    const again = await executeDialogueTurn({ ...base, text: "Moa, blz reviu da US 32270.", state: emptyDialogue() });
+    assert.equal(again.speak, "Airton, você quer que eu faça o code review da US 32270?");
+    const corrected = await executeDialogueTurn({ ...base, text: "Não, é a 32266.", state: again.dialogo });
+    assert.deepEqual(seen, [32265, 32266]);
+    assert.match(corrected.speak ?? "", /Review da US 32266 concluído/);
+
+    const offered = await executeDialogueTurn({ ...base, text: "kispa o review da US 32280", state: emptyDialogue() });
+    assert.equal(offered.speak, "Airton, você quer que eu faça o code review da US 32280?");
+    const refused = await executeDialogueTurn({ ...base, text: "não", state: offered.dialogo });
+    assert.equal(refused.speak, "Tudo bem.");
+    assert.equal(refused.dialogo.proposta, null);
+    assert.equal(seen.length, 2);
+
+    const pending = await executeDialogueTurn({ ...base, text: "Xispa o review da US 32281", state: emptyDialogue() });
+    const changed = await executeDialogueTurn({ ...base, text: "que horas são?", state: pending.dialogo });
+    assert.match(changed.speak ?? "", /horas/);
+    assert.equal(changed.speak?.includes("code review"), false);
+    assert.equal(changed.dialogo.proposta, null);
+    assert.equal(seen.length, 2);
+
+    const short = await executeDialogueTurn({ ...base, text: "feska o reviu da US 32290", state: emptyDialogue() });
+    const done = await executeDialogueTurn({ ...base, text: "pode fazer", state: short.dialogo });
+    assert.deepEqual(seen.at(-1), 32290);
+    assert.match(done.speak ?? "", /Review da US 32290 concluído/);
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test("pedido explícito de review não pede confirmação nem consulta o modelo", async () => {
+  const workspace = cliWorkspace();
+  let modelCalls = 0;
+  let reviews = 0;
+  try {
+    const result = await executeDialogueTurn({
+      context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date("2026-12-07T15:00:00.000Z") },
+      domain: "imex",
+      text: "Faça o review da US 32265",
+      state: emptyDialogue(),
+      google: { clientId: null, clientSecret: null, calendarios: {} },
+      provider: {
+        id: "simulator",
+        model: "teste",
+        complete() {
+          modelCalls += 1;
+          return Promise.reject(new Error("modelo fora do pedido explícito"));
+        },
+      },
+      review: {
+        probe: { async inspect() { return ready(); } },
+        executor: {
+          async run(request) {
+            reviews += 1;
+            return transport({ stdout: envelope(successBody(request.execucao, request.us)) });
+          },
+        } satisfies ReviewExecutor,
+      },
+    });
+    assert.equal(modelCalls, 0);
+    assert.equal(reviews, 1);
+    assert.match(result.speak ?? "", /Review da US 32265 concluído/);
+    assert.equal(result.speak?.includes("você quer"), false);
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test("o modelo não executa review se inventar intenção, número ou explicação", async () => {
+  const workspace = cliWorkspace();
+  let reviews = 0;
+  const review = {
+    probe: { async inspect() { return ready(); } },
+    executor: {
+      async run(request) {
+        reviews += 1;
+        return transport({ stdout: envelope(successBody(request.execucao, request.us)) });
+      },
+    } satisfies ReviewExecutor,
+  };
+  const base = {
+    context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date("2026-12-07T15:00:00.000Z") },
+    domain: "imex" as const,
+    google: { clientId: null, clientSecret: null, calendarios: {} },
+    review,
+    state: emptyDialogue(),
+  };
+  try {
+    const explained = await executeDialogueTurn({
+      ...base,
+      text: "Moa, Fisqua de review da US32265.",
+      provider: {
+        id: "simulator",
+        model: "teste",
+        complete() {
+          return Promise.resolve({
+            provider: "simulator" as const,
+            model: "teste",
+            content: 'Interpretei fisqua como faça. {"intencao":"review_us","us":"32265","confianca":"clara"}',
+            toolCalls: [],
+          });
+        },
+      },
+    });
+    assert.equal(explained.speak, "Airton, você quer que eu faça o code review da US 32265?");
+    assert.equal(explained.speak?.includes("fisqua"), false);
+    assert.equal(explained.speak?.includes("Interpretei"), false);
+    assert.equal(reviews, 0);
+
+    const invented = await executeDialogueTurn({
+      ...base,
+      text: "Moa, Fisqua de review da US32265.",
+      provider: {
+        id: "simulator",
+        model: "teste",
+        complete() {
+          return Promise.resolve({
+            provider: "simulator" as const,
+            model: "teste",
+            content: '{"intencao":"review_us","us":"99999","confianca":"clara"}',
+            toolCalls: [],
+          });
+        },
+      },
+    });
+    assert.equal(invented.speak, "Não entendi o que você quer com a US 32265.");
+    assert.equal(invented.speak?.includes("99999"), false);
+    assert.equal(reviews, 0);
+
+    const foreign = await executeDialogueTurn({
+      ...base,
+      text: "Moa, Fisqua de review da US32265.",
+      provider: {
+        id: "simulator",
+        model: "teste",
+        complete() {
+          return Promise.resolve({
+            provider: "simulator" as const,
+            model: "teste",
+            content: '{"intencao":"formatar_disco","us":"32265","confianca":"clara"}',
+            toolCalls: [],
+          });
+        },
+      },
+    });
+    assert.equal(foreign.speak, "Não entendi o que você quer com a US 32265.");
+    assert.equal(foreign.speak?.includes("code review"), false);
+    assert.equal(reviews, 0);
+
+    const confirmed = await executeDialogueTurn({
+      ...base,
+      text: "sim",
+      state: explained.dialogo,
+      provider: null,
+    });
+    assert.equal(reviews, 1);
+    assert.match(confirmed.speak ?? "", /Review da US 32265/);
+  } finally {
+    workspace.cleanup();
+  }
+});
+
 test("a CLI guarda e apaga o contexto temporário do diálogo", () => {
   const workspace = cliWorkspace();
   const files = tempDir("moah-dialogo-");

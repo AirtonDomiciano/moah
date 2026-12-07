@@ -1,6 +1,10 @@
 # Ponto de retomada do MOAH
 
-Atualizado em 04/12/2026, horário de São Paulo.
+Atualizado em 07/12/2026, horário de São Paulo.
+
+## Fala incerta — 07/12/2026
+
+Pedido explícito de review segue direto para a delegação já existente. “Moa, Fisqua de review da US32265.” não executa: o MOAH pergunta “Airton, você quer que eu faça o code review da US 32265?”. “Isso.”, “sim” e “pode fazer” confirmam. “Não, é a 32266.” troca o número e encaminha. “Não” não chama o executor. “Talvez” pergunta de novo. “Que horas são?” deixa a proposta e responde o relógio. A proposta fica na sessão. O modelo devolve JSON; o código confere intenção e US. Prova automática: [2026-12-07-001](../cursror-dev/execucoes/2026-12-07-001-interpretacao-da-fala.md). Decisão: [ADR 0024](arquitetura/decisoes/0024-interpretacao-da-fala.md). O microfone ainda não foi exercitado.
 
 ## Conversa contínua — 04/12/2026
 
