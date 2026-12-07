@@ -1,6 +1,10 @@
 # Ponto de retomada do MOAH
 
-Atualizado em 03/12/2026, horário de São Paulo.
+Atualizado em 04/12/2026, horário de São Paulo.
+
+## Conversa contínua — 04/12/2026
+
+`moah voz uso` abre uma sessão no nome MOAH e segue os turnos seguintes sem repetir o nome. Cerca de 30 s sem fala do usuário, só na espera, voltam ao nome sem aviso. A despedida fala “Até depois.”. O contexto temporário sai com a sessão; lembrete e review já encaminhados ficam. A interrupção durante o TTS não está implementada. Prova automática: [2026-12-04-001](../cursror-dev/execucoes/2026-12-04-001-conversa-continua.md). Decisão: [ADR 0023](arquitetura/decisoes/0023-conversa-de-voz-continua.md). O microfone ainda não foi exercitado neste capítulo.
 
 ## Leia primeiro
 

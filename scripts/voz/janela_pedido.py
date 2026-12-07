@@ -60,6 +60,17 @@ def _self_test() -> None:
     sem_inicio = JanelaPedido(inicio=0)
     assert decidir(sem_inicio, 0.7, False, limites) is None
     assert sem_inicio.viu_fala is False
+
+    # A espera da sessão não corta a fala que começou antes do limite.
+    sessao = LimitesPedido(espera_s=30, silencio_s=0.7, maximo_s=float("inf"))
+    cruzou = JanelaPedido(inicio=0)
+    assert decidir(cruzou, 29, False, sessao) is None
+    assert decidir(cruzou, 29.1, True, sessao) is None
+    assert decidir(cruzou, 40, True, sessao) is None
+    assert decidir(cruzou, 40.7, False, sessao) == "silencio"
+    parado = JanelaPedido(inicio=0)
+    assert decidir(parado, 29.9, False, sessao) is None
+    assert decidir(parado, 30, False, sessao) == "espera"
     print("ok")
 
 

@@ -188,7 +188,8 @@ def main() -> None:
     captura: subprocess.Popen[bytes] | None = None
     pico = 0.0
     acertos = 0
-    limites = LimitesPedido(espera_s=args.espera, silencio_s=args.silencio, maximo_s=args.pedido)
+    # A sessão não tem teto de duração. O silêncio curto fecha o turno; a espera fecha a sessão.
+    limites = LimitesPedido(espera_s=args.espera, silencio_s=args.silencio, maximo_s=float("inf"))
     emitir_configuracao(
         modelo=modelo,
         chave=chave,

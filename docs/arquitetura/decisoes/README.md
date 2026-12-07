@@ -26,6 +26,7 @@ Decisões de desenvolvimento do MOAH ficam nesta pasta; ideias e preferências c
 | [0020](0020-participacao-na-reuniao.md) | Avisos de reunião em segundo plano e participação por voz ou página do Meet | Aceita no teste automático; agenda real, JBL e extensão sem prova |
 | [0021](0021-delegacao-de-review-imex.md) | Review da IMEX delegado ao Cursor Agent, só análise | Aceita no transporte simulado; review real ainda não executado |
 | [0022](0022-entrada-padrao-do-pipewire.md) | Captura segue a entrada padrão do PipeWire; JBL e webcam ficam explícitos | Aceita na simulação; prova no Debian em aberto |
+| [0023](0023-conversa-de-voz-continua.md) | Depois de MOAH a sessão continua; 30 s sem fala voltam ao nome | Aceita no teste automático; microfone em aberto |
 
 ## Processo
 

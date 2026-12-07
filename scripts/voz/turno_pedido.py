@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -142,11 +144,23 @@ def conduzir_pedido(
     ao_trocar_entrada=None,
 ) -> None:
     captura: subprocess.Popen[bytes] | None = None
-    texto = ""
+    descritor, nome_dialogo = tempfile.mkstemp(prefix="moah-dialogo-", suffix=".json")
+    os.close(descritor)
+    dialogo = Path(nome_dialogo)
 
     def entrar(nome: str) -> None:
         if ao_entrar_fase is not None:
             ao_entrar_fase(nome)
+
+    def voltar_a_espera(texto_turno: str | None = None) -> None:
+        emitir_tempos(tempos)
+        emitir_estado(
+            "aguardando",
+            microfone="liberado",
+            pico=pico,
+            acertos=acertos,
+            texto=texto_turno,
+        )
 
     try:
         emitir_estado(
@@ -165,109 +179,108 @@ def conduzir_pedido(
         tempos["saudacaoMs"] = ms_desde(t_saudacao)
         if erro_saudacao is not None:
             _aviso(f"Falha na saudação: {erro_saudacao}")
-            emitir_tempos(tempos)
-            emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, score=score)
+            voltar_a_espera()
             return
-        pipeline_ponto("captura_pedido_reaberta", imprimir=imprimir_pipeline, origem="microfone")
-        entrar("captura")
-        emitir_estado("ouvindo", microfone="retido", pico=pico, acertos=acertos, score=score)
-        captura = abrir()
-        if captura is None:
-            emitir_tempos(tempos)
-            emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, score=score)
-            return
-        t_pedido = time.perf_counter()
-        amostras, motivo, efeito_entrada = capturar_pedido(
-            captura,
-            limites,
-            pico_fala,
-            pre_cauda=pre_cauda,
-            interromper=interromper,
-        )
-        tempos["escutaMs"] = ms_desde(t_pedido)
-        fechar_captura(captura)
-        captura = None
-        if motivo == "entrada":
-            for linha in getattr(efeito_entrada, "linhas", ()):
-                print(linha, flush=True)
-            if ao_trocar_entrada is not None:
-                ao_trocar_entrada(efeito_entrada)
-            emitir_tempos(tempos)
-            emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, score=score)
-            return
-        tem_pedido = _audio_tem_fala(amostras)
-        if not console_enxuto():
-            print(
-                f"pedido motivo={motivo} amostras={amostras.size} "
-                f"presenca={'fala' if tem_pedido else 'sem_fala'}",
-                flush=True,
+        cauda = pre_cauda
+        while True:
+            pipeline_ponto("captura_pedido_reaberta", imprimir=imprimir_pipeline, origem="microfone")
+            entrar("captura")
+            emitir_estado("ouvindo", microfone="retido", pico=pico, acertos=acertos, score=score)
+            captura = abrir()
+            if captura is None:
+                voltar_a_espera()
+                return
+            t_pedido = time.perf_counter()
+            amostras, motivo, efeito_entrada = capturar_pedido(
+                captura,
+                limites,
+                pico_fala,
+                pre_cauda=cauda,
+                interromper=interromper,
             )
-        pipeline_ponto(
-            "pedido_capturado",
-            amostras=amostras,
-            imprimir=imprimir_pipeline,
-            motivoEncerramento=motivo,
-            limites={
-                "esperaS": limites.espera_s,
-                "silencioS": limites.silencio_s,
-                "maximoS": limites.maximo_s,
-                "picoFala": pico_fala,
-            },
-            caudaPreAmostras=int(pre_cauda.size) if pre_cauda is not None else 0,
-        )
-        if salvar_wavs and voz_dir is not None:
-            caminho_ped, meta_ped = salvar_wav_com_metricas(
-                voz_dir,
-                "pedido-stt",
-                "pedido",
-                amostras,
-                extras={
-                    "motivoEncerramento": motivo,
-                    "caudaPreAmostras": int(pre_cauda.size) if pre_cauda is not None else 0,
+            tempos["escutaMs"] = ms_desde(t_pedido)
+            fechar_captura(captura)
+            captura = None
+            cauda_usada = cauda
+            cauda = None
+            if motivo == "entrada":
+                for linha in getattr(efeito_entrada, "linhas", ()):
+                    print(linha, flush=True)
+                if ao_trocar_entrada is not None:
+                    ao_trocar_entrada(efeito_entrada)
+                voltar_a_espera()
+                return
+            tem_pedido = _audio_tem_fala(amostras)
+            if not console_enxuto():
+                print(
+                    f"pedido motivo={motivo} amostras={amostras.size} "
+                    f"presenca={'fala' if tem_pedido else 'sem_fala'}",
+                    flush=True,
+                )
+            maximo = None if limites.maximo_s == float("inf") else limites.maximo_s
+            pipeline_ponto(
+                "pedido_capturado",
+                amostras=amostras,
+                imprimir=imprimir_pipeline,
+                motivoEncerramento=motivo,
+                limites={
+                    "esperaS": limites.espera_s,
+                    "silencioS": limites.silencio_s,
+                    "maximoS": maximo,
+                    "picoFala": pico_fala,
                 },
+                caudaPreAmostras=int(cauda_usada.size) if cauda_usada is not None else 0,
             )
-            print(f"diagnostico wav pedido-stt={caminho_ped} meta={meta_ped.get('metricas')}", flush=True)
-        if not tem_pedido:
-            if console_enxuto():
-                emitir_linha("resultado", "Não ouvi o pedido.")
-            entrar("resposta")
-            falar_etapa(destino, "Não ouvi o pedido.", "falando", tempos, "falaMs", pico, acertos)
-            emitir_tempos(tempos)
-            emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos)
-            return
-        entrar("transcricao")
-        emitir_estado("transcrevendo", microfone="liberado", pico=pico, acertos=acertos, score=score)
-        pipeline_ponto("stt_entrada", amostras=amostras, imprimir=imprimir_pipeline)
-        texto, erro_stt = ouvir_texto(obter_stt, amostras, tempos)
-        pipeline_ponto("stt_saida", imprimir=imprimir_pipeline, texto=texto, erro=erro_stt)
-        if not console_enxuto():
-            print(
-                f"diagnostico stt etapa=pedido texto={texto!r} erro={erro_stt!r} "
-                f"encaminhaConsulta={'sim' if texto.strip() and erro_stt is None else 'nao'}",
-                flush=True,
-            )
-        del amostras
-        if texto and console_enxuto():
-            emitir_linha("pedido", texto)
-        elif texto:
-            print(texto, flush=True)
-        if erro_stt is not None:
-            _aviso(erro_stt)
-            if console_enxuto():
-                emitir_linha("resultado", "Não consegui transcrever.")
-            entrar("resposta")
-            falar_etapa(destino, "Não consegui transcrever.", "falando", tempos, "falaMs", pico, acertos)
-        elif not texto.strip():
-            if console_enxuto():
-                emitir_linha("resultado", "Não ouvi o pedido.")
-            entrar("resposta")
-            falar_etapa(destino, "Não ouvi o pedido.", "falando", tempos, "falaMs", pico, acertos)
-        else:
+            if salvar_wavs and voz_dir is not None:
+                caminho_ped, meta_ped = salvar_wav_com_metricas(
+                    voz_dir,
+                    "pedido-stt",
+                    "pedido",
+                    amostras,
+                    extras={
+                        "motivoEncerramento": motivo,
+                        "caudaPreAmostras": int(cauda_usada.size) if cauda_usada is not None else 0,
+                    },
+                )
+                print(f"diagnostico wav pedido-stt={caminho_ped} meta={meta_ped.get('metricas')}", flush=True)
+            if not tem_pedido:
+                # Inatividade da sessão: sem aviso falado. Ruído não chega aqui como fala.
+                voltar_a_espera()
+                return
+            entrar("transcricao")
+            emitir_estado("transcrevendo", microfone="liberado", pico=pico, acertos=acertos, score=score)
+            pipeline_ponto("stt_entrada", amostras=amostras, imprimir=imprimir_pipeline)
+            texto, erro_stt = ouvir_texto(obter_stt, amostras, tempos)
+            pipeline_ponto("stt_saida", imprimir=imprimir_pipeline, texto=texto, erro=erro_stt)
+            if not console_enxuto():
+                print(
+                    f"diagnostico stt etapa=pedido texto={texto!r} erro={erro_stt!r} "
+                    f"encaminhaConsulta={'sim' if texto.strip() and erro_stt is None else 'nao'}",
+                    flush=True,
+                )
+            del amostras
+            if texto and console_enxuto():
+                emitir_linha("pedido", texto)
+            elif texto:
+                print(texto, flush=True)
+            if erro_stt is not None:
+                _aviso(erro_stt)
+                if console_enxuto():
+                    emitir_linha("resultado", "Não consegui transcrever.")
+                entrar("resposta")
+                falar_etapa(destino, "Não consegui transcrever.", "falando", tempos, "falaMs", pico, acertos)
+                continue
+            if not texto.strip():
+                if console_enxuto():
+                    emitir_linha("resultado", "Não ouvi o pedido.")
+                entrar("resposta")
+                falar_etapa(destino, "Não ouvi o pedido.", "falando", tempos, "falaMs", pico, acertos)
+                continue
             pipeline_ponto("execucao_entrada", imprimir=imprimir_pipeline, texto=texto)
             entrar("execucao")
             emitir_estado("executando", microfone="liberado", pico=pico, acertos=acertos, texto=texto, score=score)
             t_exec = time.perf_counter()
-            falar, erro_consulta = consultar_pedido(texto, dominio)
+            falar, erro_consulta, encerrar = consultar_pedido(texto, dominio, dialogo)
             tempos["execucaoMs"] = ms_desde(t_exec)
             if erro_consulta is not None:
                 _aviso(erro_consulta)
@@ -287,8 +300,10 @@ def conduzir_pedido(
                     acertos,
                     transcricao=texto,
                 )
-        emitir_tempos(tempos)
-        emitir_estado("aguardando", microfone="liberado", pico=pico, acertos=acertos, texto=texto or None)
+            if encerrar:
+                voltar_a_espera(texto)
+                return
     finally:
         fechar_captura(captura)
+        dialogo.unlink(missing_ok=True)
         entrar("espera")

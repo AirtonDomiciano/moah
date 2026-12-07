@@ -7,7 +7,8 @@ QUADRO = 1280
 CANAIS = 1
 FORMATO = "s16"
 PEDIDO_MAX_S = 8.0
-ESPERA_S = 4.0
+# Silêncio contínuo sem fala do usuário enquanto a sessão espera a próxima frase.
+ESPERA_S = 30.0
 SILENCIO_S = 0.7
 PICO_FALA = 200.0
 PICO_MUDO = 50.0

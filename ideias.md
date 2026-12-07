@@ -1,6 +1,6 @@
 # Ideias e backlog
 
-Atualizado em 03/12/2026. Os módulos 01 a 10 permanecem o roadmap original. O primeiro módulo utilizável está em [MOAH-043](#moah-043--assistente-de-rotina-imex), com seis capítulos. O prompt 00 entregou a CLI de memória de trabalho. O prompt 11 entrega a conversa de leitura sobre essa memória, com simulador e sem modelo real validado.
+Atualizado em 04/12/2026. Os módulos 01 a 10 permanecem o roadmap original. O primeiro módulo utilizável está em [MOAH-043](#moah-043--assistente-de-rotina-imex), com seis capítulos. O prompt 00 entregou a CLI de memória de trabalho. O prompt 11 entrega a conversa de leitura sobre essa memória, com simulador e sem modelo real validado.
 
 | ID | Responsabilidade | Prioridade / destino |
 | --- | --- | --- |
@@ -274,4 +274,13 @@ Data: 03/11/2026. Origem: proposta técnica depois da prova de hardware. Respons
 - **Responsabilidade:** captura do laço de voz. A saída continua em `voz.saida` ou no sink padrão.
 - **Comportamento:** sem `--microfone`, seguir `default.audio.source` e o `node.name`. Acompanhar troca, desconexão e reconexão. Sem entrada, esperar sem encerrar. Com `--microfone jbl` ou `camera`, não cair na outra entrada. Uma captura por vez. Ao trocar, limpar buffer e detector e descartar candidato ou pedido incompleto. A própria resposta continua com o microfone fechado.
 - **Aceite observável:** `python3 scripts/voz/test_entrada_pipewire.py` cobre a simulação. No Debian, `npm run moah -- voz uso` mostra `entrada=` da padrão; a prova nomeada segue `voz hardware --habilitar sim --microfone jbl` e `--microfone camera`. Relato: [2026-12-03-003](cursror-dev/execucoes/2026-12-03-003-entrada-padrao.md). Decisão: [ADR 0022](docs/arquitetura/decisoes/0022-entrada-padrao-do-pipewire.md).
+
+## MOAH-046 — Conversa de voz contínua
+
+- **Data:** 04/12/2026.
+- **Origem:** pedido explícito de Airton.
+- **Estado:** implementado no teste automático. A prova no microfone continua em aberto. A interrupção durante a fala do MOAH não foi implementada.
+- **Responsabilidade:** sessão de voz. Reusa o laço acústico e o diálogo já existente. Não é memória persistente e não cancela lembrete nem review em andamento.
+- **Comportamento:** “MOAH” abre a sessão. Os turnos seguintes não repetem o nome. O contexto temporário guarda assunto, US, pergunta e ações já encaminhadas, e sai ao encerrar. Trinta segundos contínuos sem fala do usuário, só na espera, voltam à palavra de ativação sem aviso. A pausa entre palavras continua no silêncio curto. “Obrigado, era isso.” e as outras despedidas fecham com “Até depois.” Uma pergunta sobre encerrar não fecha. “Obrigado, agora revisa outra US” continua.
+- **Aceite observável:** `npm test` e `python3 scripts/voz/test_sessao_conversa.py` no Python do runtime de voz. No Debian, o roteiro falado de [voz](docs/operacao/voz.md). Relato: [2026-12-04-001](cursror-dev/execucoes/2026-12-04-001-conversa-continua.md). Decisão: [ADR 0023](docs/arquitetura/decisoes/0023-conversa-de-voz-continua.md).
 

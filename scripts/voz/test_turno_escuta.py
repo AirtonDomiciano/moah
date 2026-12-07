@@ -298,7 +298,7 @@ def _self_test() -> None:
     fases = _fases(saida)
     assert fases[-1] == "aguardando", fases
     assert "transcrevendo" not in fases and "executando" not in fases
-    assert falas == ["Estou aqui.", "Não ouvi o pedido."]
+    assert falas == ["Estou aqui."]
     assert stt.chamadas == 0
     assert "presenca=sem_fala" in _pedido_linha(saida) and "motivo=espera" in _pedido_linha(saida)
     assert "encaminhaConsulta" not in saida and "diagnostico stt" not in saida
@@ -334,7 +334,7 @@ def _cenarios_da_cauda() -> None:
     assert "motivo=espera" in _pedido_linha(saida), _pedido_linha(saida)
     assert "presenca=sem_fala" in saida
     assert stt.chamadas == 0 and "executando" not in _fases(saida)
-    assert falas == ["Estou aqui.", "Não ouvi o pedido."]
+    assert falas == ["Estou aqui."]
     assert "Legenda indevida" not in saida
 
     # Ruído ao vivo, sem fala: o pico não encerra no silêncio curto nem chama o STT.
@@ -350,7 +350,7 @@ def _cenarios_da_cauda() -> None:
         pausa_s=pausa,
     )
     assert "motivo=espera" in _pedido_linha(saida), _pedido_linha(saida)
-    assert stt.chamadas == 0 and falas[-1] == "Não ouvi o pedido."
+    assert stt.chamadas == 0 and falas == ["Estou aqui."]
 
     # Pergunta depois da saudação, com demora maior que o silêncio e menor que a espera.
     pergunta = _quadros_fala("que horas são")

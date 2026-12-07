@@ -48,6 +48,10 @@ test("ativação pelo nome não consulta o modelo e ignora o próprio áudio", a
 
   now += 4_000;
   session.push(mic("silencio"));
+  assert.equal(session.snapshot().phase, "ouvindo");
+  assert.equal(asked, 0);
+  now += 26_000;
+  session.push(mic("silencio"));
   assert.equal(session.snapshot().phase, "aguardando");
   assert.equal(asked, 0);
 
@@ -104,23 +108,30 @@ test("MOAH pare encerra o pedido sem consulta e desligar não religa", async () 
   assert.equal(panel.canDisable, false);
 });
 
-test("o limite de duração encerra a escuta e consulta uma vez", async () => {
+test("a fala que começa antes dos 30 s continua depois do limite", async () => {
   let now = 0;
   const session = new VoiceSession(
     {
       detector: fixtureWakeDetector(),
       transcribe: () => "Onde paramos no Ledger?",
       ask: async () => "ok",
-      limits: { noSpeechMs: 4_000, silenceAfterSpeechMs: 700, maxListenMs: 1_000, maxSamples: 4 },
+      limits: { noSpeechMs: 30_000, silenceAfterSpeechMs: 700, maxListenMs: 1_000, maxSamples: 8 },
     },
     { now: () => now },
   );
   session.enable("disponivel");
   session.push(mic("nome"));
   session.playbackEnded();
+  now = 29_000;
+  session.push(mic("silencio"));
+  assert.equal(session.snapshot().phase, "ouvindo");
   session.push(mic("fala"));
-  now = 1_000;
+  now = 40_000;
   session.push(mic("fala"));
+  assert.equal(session.snapshot().phase, "ouvindo");
+  assert.equal(session.snapshot().llmCalls, 0);
+  now = 40_700;
+  session.push(mic("silencio"));
   await session.settled;
   assert.equal(session.snapshot().phase, "falando");
   assert.equal(session.snapshot().llmCalls, 1);
@@ -164,7 +175,7 @@ test("a pergunta fala com a memória de leitura e não cria tarefa", async () =>
   }
 });
 
-test("silêncio, falha de transcrição e falha de execução voltam a aguardar", async () => {
+test("silêncio, falha de transcrição e falha de execução mantêm a sessão", async () => {
   const vazio = new VoiceSession(
     {
       detector: fixtureWakeDetector(),
@@ -181,7 +192,7 @@ test("silêncio, falha de transcrição e falha de execução voltam a aguardar"
   vazio.push(mic("fala"));
   vazio.push(mic("fim"));
   await vazio.settled;
-  assert.equal(vazio.snapshot().phase, "aguardando");
+  assert.equal(vazio.snapshot().phase, "ouvindo");
   assert.equal(vazio.snapshot().llmCalls, 0);
 
   const falhaTexto = new VoiceSession(
@@ -200,7 +211,7 @@ test("silêncio, falha de transcrição e falha de execução voltam a aguardar"
   falhaTexto.push(mic("fala"));
   falhaTexto.push(mic("fim"));
   await falhaTexto.settled;
-  assert.equal(falhaTexto.snapshot().phase, "aguardando");
+  assert.equal(falhaTexto.snapshot().phase, "ouvindo");
   assert.equal(falhaTexto.snapshot().llmCalls, 0);
 
   const falhaExecucao = new VoiceSession(
@@ -219,7 +230,7 @@ test("silêncio, falha de transcrição e falha de execução voltam a aguardar"
   falhaExecucao.push(mic("fala"));
   falhaExecucao.push(mic("fim"));
   await falhaExecucao.settled;
-  assert.equal(falhaExecucao.snapshot().phase, "aguardando");
+  assert.equal(falhaExecucao.snapshot().phase, "ouvindo");
   assert.equal(falhaExecucao.snapshot().llmCalls, 1);
   assert.equal(falhaExecucao.snapshot().lastAnswer, null);
 });
@@ -256,6 +267,101 @@ test("roteiro simulado não abre o microfone", async () => {
     workspace.cleanup();
     files.cleanup();
   }
+});
+
+test("a sessão continua sem novo MOAH e o silêncio curto não a encerra", async () => {
+  let now = 0;
+  const textos = ["que horas são", "que horas são de novo"];
+  const ouvidos: string[] = [];
+  const session = new VoiceSession(
+    {
+      detector: fixtureWakeDetector(),
+      transcribe: () => textos.shift() ?? "",
+      ask: async (text) => {
+        ouvidos.push(text);
+        return "São dez horas.";
+      },
+      limits: { noSpeechMs: 30_000, silenceAfterSpeechMs: 700, maxListenMs: 1_000, maxSamples: 8 },
+    },
+    { now: () => now },
+  );
+  session.enable("disponivel");
+  session.push(mic("nome"));
+  session.playbackEnded();
+  now = 20_000;
+  session.push(mic("ruido"));
+  session.push(mic("silencio"));
+  assert.equal(session.snapshot().phase, "ouvindo");
+  session.push(mic("fala"));
+  session.push(mic("fim"));
+  await session.settled;
+  assert.equal(session.snapshot().phase, "falando");
+  session.playbackEnded();
+  assert.equal(session.snapshot().phase, "ouvindo");
+  session.push(mic("fala"));
+  session.push(mic("fim"));
+  await session.settled;
+  assert.deepEqual(ouvidos, ["que horas são", "que horas são de novo"]);
+  assert.equal(session.snapshot().detectorCalls, 1);
+});
+
+test("ferramenta demorada não expira a sessão e o encerramento limpa o contexto", async () => {
+  let now = 0;
+  let release: (value: string) => void = () => undefined;
+  const pending = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+  const textos = ["faz um code review", "32265", "Obrigado, era isso."];
+  const ouvidos: string[] = [];
+  const session = new VoiceSession(
+    {
+      detector: fixtureWakeDetector(),
+      transcribe: () => textos.shift() ?? "",
+      ask: async (text) => {
+        ouvidos.push(text);
+        return pending;
+      },
+      limits: { noSpeechMs: 30_000, silenceAfterSpeechMs: 700, maxListenMs: 1_000, maxSamples: 8 },
+    },
+    { now: () => now },
+  );
+  session.enable("disponivel");
+  session.push(mic("nome"));
+  session.playbackEnded();
+  session.push(mic("fala"));
+  session.push(mic("fim"));
+  await session.settled;
+  assert.equal(session.snapshot().phase, "falando");
+  assert.equal(session.snapshot().lastAnswer, "Qual é a US?");
+  assert.deepEqual(ouvidos, []);
+  session.playbackEnded();
+  session.push(mic("fala"));
+  session.push(mic("fim"));
+  await Promise.resolve();
+  assert.equal(session.snapshot().phase, "executando");
+  now = 90_000;
+  session.tick();
+  assert.equal(session.snapshot().phase, "executando");
+  release("Review da US 32265 concluído.");
+  await session.settled;
+  assert.equal(session.snapshot().phase, "falando");
+  session.playbackEnded();
+  assert.equal(session.snapshot().phase, "ouvindo");
+  session.push(mic("fala"));
+  session.push(mic("fim"));
+  await session.settled;
+  assert.equal(session.snapshot().lastAnswer, "Até depois.");
+  assert.deepEqual(ouvidos, ["revisar a US 32265"]);
+  session.playbackEnded();
+  assert.equal(session.snapshot().phase, "aguardando");
+  session.push(mic("nome"));
+  session.playbackEnded();
+  textos.push("faz um code review");
+  session.push(mic("fala"));
+  session.push(mic("fim"));
+  await session.settled;
+  assert.equal(session.snapshot().lastAnswer, "Qual é a US?");
+  assert.deepEqual(ouvidos, ["revisar a US 32265"]);
 });
 
 function mic(kind: VoiceSample["kind"]): VoiceSample {

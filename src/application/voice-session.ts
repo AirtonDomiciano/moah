@@ -1,4 +1,10 @@
 import {
+  emptyDialogue,
+  interpretUtterance,
+  outboundText,
+  type VoiceDialogue,
+} from "./voice-dialogue.js";
+import {
   DEFAULT_VOICE_LIMITS,
   WAKE_GREETING,
   isStopCommand,
@@ -30,6 +36,8 @@ export class VoiceSession {
   private listenStarted = 0;
   private lastSpeechAt = 0;
   private speechSeen = false;
+  private ending = false;
+  private dialogue: VoiceDialogue = emptyDialogue();
   private generation = 0;
   private readonly limits: VoiceLimits;
   private idle: Promise<void> = Promise.resolve();
@@ -48,6 +56,8 @@ export class VoiceSession {
     }
     this.generation += 1;
     this.buffer = [];
+    this.ending = false;
+    this.dialogue = emptyDialogue();
     this.phase = "aguardando";
     this.microphone = "retido";
     this.listening = true;
@@ -95,14 +105,10 @@ export class VoiceSession {
     const elapsed = now - this.listenStarted;
     if (!this.speechSeen && elapsed >= this.limits.noSpeechMs) {
       this.discardBuffer();
-      this.phase = "aguardando";
+      this.closeConversation();
       return this.snapshot();
     }
     if (this.speechSeen && now - this.lastSpeechAt >= this.limits.silenceAfterSpeechMs) {
-      this.finishListen();
-      return this.snapshot();
-    }
-    if (elapsed >= this.limits.maxListenMs) {
       this.finishListen();
     }
     return this.snapshot();
@@ -110,13 +116,14 @@ export class VoiceSession {
 
   playbackEnded(): VoiceSnapshot {
     if (this.phase === "saudacao" && this.listening) {
-      this.phase = "ouvindo";
-      this.listenStarted = this.clock.now();
-      this.lastSpeechAt = this.listenStarted;
-      this.speechSeen = false;
-      this.discardBuffer();
+      this.beginListen();
     } else if (this.phase === "falando" && this.listening) {
-      this.phase = "aguardando";
+      if (this.ending) {
+        this.ending = false;
+        this.closeConversation();
+      } else {
+        this.beginListen();
+      }
     }
     return this.snapshot();
   }
@@ -130,6 +137,8 @@ export class VoiceSession {
     ) {
       this.generation += 1;
       this.discardBuffer();
+      this.ending = false;
+      this.dialogue = emptyDialogue();
       this.phase = this.listening ? "aguardando" : "desligado";
     }
     return this.snapshot();
@@ -177,9 +186,6 @@ export class VoiceSession {
       this.buffer.shift();
       this.discardedSamples += 1;
     }
-    if (this.clock.now() - this.listenStarted >= this.limits.maxListenMs) {
-      this.finishListen();
-    }
   }
 
   private finishListen(): void {
@@ -191,18 +197,49 @@ export class VoiceSession {
     try {
       text = this.ports.transcribe(samples).trim();
     } catch {
-      this.phase = "aguardando";
+      this.beginListen();
       return;
     }
-    if (!text || isStopCommand(text)) {
-      this.phase = "aguardando";
+    if (!text) {
+      this.beginListen();
+      return;
+    }
+    if (isStopCommand(text)) {
+      this.closeConversation();
+      return;
+    }
+    const decision = interpretUtterance(this.dialogue, text);
+    this.dialogue = decision.state;
+    if (decision.kind === "end") {
+      if (!decision.speak) {
+        this.closeConversation();
+        return;
+      }
+      this.ending = true;
+      this.lastAnswer = decision.speak;
+      this.phase = "falando";
+      this.spoken.push(decision.speak);
+      return;
+    }
+    if (decision.kind === "ask") {
+      this.lastAnswer = decision.speak;
+      this.phase = "falando";
+      this.spoken.push(decision.speak);
+      return;
+    }
+    if (decision.kind === "review") {
+      this.dialogue = { ...this.dialogue, acoes: [...this.dialogue.acoes, `review:${decision.us}`] };
+    }
+    const outbound = outboundText(decision);
+    if (!outbound) {
+      this.beginListen();
       return;
     }
     const generation = ++this.generation;
     this.phase = "executando";
     this.llmCalls += 1;
     this.idle = this.ports
-      .ask(text)
+      .ask(outbound)
       .then((answer) => {
         if (generation !== this.generation || !this.listening) {
           return;
@@ -216,8 +253,23 @@ export class VoiceSession {
           return;
         }
         this.lastAnswer = null;
-        this.phase = "aguardando";
+        this.beginListen();
       });
+  }
+
+  private beginListen(): void {
+    this.phase = "ouvindo";
+    this.listenStarted = this.clock.now();
+    this.lastSpeechAt = this.listenStarted;
+    this.speechSeen = false;
+    this.discardBuffer();
+  }
+
+  private closeConversation(): void {
+    this.ending = false;
+    this.dialogue = emptyDialogue();
+    this.speechSeen = false;
+    this.phase = "aguardando";
   }
 
   private discardBuffer(): void {
@@ -231,5 +283,7 @@ export class VoiceSession {
     this.listening = listening;
     this.discardBuffer();
     this.speechSeen = false;
+    this.ending = false;
+    this.dialogue = emptyDialogue();
   }
 }

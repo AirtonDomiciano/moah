@@ -1,6 +1,6 @@
 # Review de US da IMEX
 
-A CLI pede uma análise ao Cursor Agent e devolve o JSON. Ela não publica comentário, não altera voto e não modifica código. A voz não entra neste capítulo.
+A CLI pede uma análise ao Cursor Agent e devolve o JSON. Ela não publica comentário, não altera voto e não modifica código. A voz, no domínio `imex`, pode pedir essa mesma análise dentro da sessão contínua. O teste automático usa executor simulado. O headset ainda não provou o review falado.
 
 O workspace e o restante da configuração privada ficam em `~/.config/moah/config.json`, fora do Git:
 

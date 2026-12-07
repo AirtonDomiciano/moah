@@ -30,7 +30,7 @@ Comandos:
   moah conta google conectar --dominio imex
   moah conta google estado
   moah conta google desconectar --dominio imex
-  moah voz pedido --texto <pedido> [--dominio pessoal|imex|aluai]
+  moah voz pedido --texto <pedido> [--dominio pessoal|imex|aluai] [--dialogo <arquivo absoluto>]
   moah voz uso [--dominio pessoal|imex|aluai] [--microfone jbl|camera]
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
   moah voz avisos --dominio imex
@@ -97,6 +97,7 @@ Arquivos:
   agenda.avisos opcional: habilitado (omissão true), antecedenciasMinutos (omissão 10 e 2), atrasoMinutos (5), repetirMinutos (5), limiteRepeticoes (3) e janelaMinutos (45)
   voz.saida opcional: trecho do nome da saída de áudio. Omissão usa o sink padrão do PipeWire. Não use o id numérico.
   Sem --microfone, moah voz uso e moah voz escutar seguem a entrada padrão do PipeWire e acompanham troca, desconexão e reconexão. --microfone jbl ou camera espera essa entrada e não troca sozinho. A saída não segue o microfone.
+  Depois de MOAH, a sessão continua sem repetir o nome. O silêncio de cerca de 30 s sem fala do usuário volta à espera, sem aviso. --dialogo guarda só o contexto temporário dessa sessão e é apagado ao encerrar. A interrupção durante a fala do MOAH não está disponível.
   moah reuniao acompanhar fala os avisos da Imex sem esperar o nome MOAH. moah reuniao servico instalar grava a unidade de usuário e não a inicia.
   A extensão extensao/meet-participacao informa chamada ativa. Preparação, espera e aba aberta não contam como entrada.
   yogurt opcional: habilitado (omissão false), socket absoluto ou null, timeoutMs entre 1000 e 120000.

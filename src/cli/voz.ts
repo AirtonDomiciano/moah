@@ -3,12 +3,14 @@ import path from "node:path";
 import { settleAgendaNotice, syncImexAgendaNotices } from "../application/agenda-notices.js";
 import { continueRecurringReminder, settlePendingReminder } from "../application/jobs.js";
 import { answerSpokenRequest } from "../application/day-routine.js";
+import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../application/voice-dialogue.js";
 import { VoiceSession, type VoicePorts } from "../application/voice-session.js";
 import { isDomain, type Domain } from "../domain/constants.js";
 import { AppError } from "../domain/errors.js";
 import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSample } from "../domain/voice.js";
 import { playbackTarget, probeHeadset } from "../infrastructure/audio-probe.js";
-import { loadConfig } from "../infrastructure/config.js";
+import { loadConfig, resolveReviewSettings } from "../infrastructure/config.js";
+import { cursorReviewExecutor, cursorReviewProbe } from "../infrastructure/cursor-review.js";
 import { createLlmProvider, readApiKey } from "../infrastructure/llm/create-provider.js";
 import { resolveLlmSettings } from "../infrastructure/llm/settings.js";
 import { resolveDirs } from "../infrastructure/paths.js";
@@ -45,7 +47,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     return true;
   }
   if (action === "pedido") {
-    rejectUnknown(parsed.options, ["texto", "dominio"]);
+    rejectUnknown(parsed.options, ["texto", "dominio", "dialogo"]);
     const texto = one(parsed.options, "texto");
     if (texto === null || !texto.trim()) {
       throw new AppError("Informe --texto com o pedido transcrito.", "validation");
@@ -54,19 +56,49 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     if (!isDomain(dominioRaw)) {
       throw new AppError(`Domínio inválido: "${dominioRaw}". Use pessoal, imex ou aluai.`, "validation");
     }
+    const dialogo = one(parsed.options, "dialogo");
+    if (dialogo !== null && !dialogo.startsWith("/")) {
+      throw new AppError("Informe --dialogo com um caminho absoluto.", "validation");
+    }
     const dirs = resolveDirs();
     const config = loadConfig(dirs.configDir);
     const voiceContext = { dataDir: dirs.dataDir, timeZone: config.timezone, now: () => new Date() };
-    printJson(
-      await answerSpokenRequest({
-        context: voiceContext,
-        domain: dominioRaw,
-        text: texto,
-        google: config.google,
-        provider: voiceProvider(config.llm),
-        yogurt: config.yogurt,
-      }),
-    );
+    if (dialogo === null) {
+      printJson(
+        await answerSpokenRequest({
+          context: voiceContext,
+          domain: dominioRaw,
+          text: texto,
+          google: config.google,
+          provider: voiceProvider(config.llm),
+          yogurt: config.yogurt,
+        }),
+      );
+      return true;
+    }
+    const reviewSettings = resolveReviewSettings(config.review, process.env);
+    const result = await executeDialogueTurn({
+      context: voiceContext,
+      domain: dominioRaw,
+      text: texto,
+      state: readDialogueFile(dialogo),
+      google: config.google,
+      provider: voiceProvider(config.llm),
+      yogurt: config.yogurt,
+      review: {
+        probe: cursorReviewProbe(reviewSettings),
+        executor: cursorReviewExecutor(reviewSettings),
+      },
+    });
+    writeDialogueFile(dialogo, result.conversa === "encerrada" ? emptyDialogue() : result.dialogo);
+    printJson({
+      status: result.status,
+      terminal: result.terminal,
+      speak: result.speak,
+      tool: result.tool,
+      ...(result.fontes ? { fontes: result.fontes } : {}),
+      conversa: result.conversa,
+    });
     return true;
   }
   if (action === "simular") {
@@ -159,7 +191,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     const depurarPorta = resolveDepurarPorta(one(parsed.options, "depurar-porta"));
     const depurarAguardar = resolveSimNao(one(parsed.options, "depurar-aguardar"), "depurar-aguardar", "sim");
     const pedido = resolvePositive(one(parsed.options, "pedido"), "pedido", "8");
-    const espera = resolvePositive(one(parsed.options, "espera"), "espera", "4");
+    const espera = resolvePositive(one(parsed.options, "espera"), "espera", "30");
     const silencio = resolvePositive(one(parsed.options, "silencio"), "silencio", "0.7");
     const picoFala = resolvePositive(one(parsed.options, "pico-fala"), "pico-fala", "200");
     const arranque = resolveNonNegative(one(parsed.options, "arranque"), "arranque", "1.7");

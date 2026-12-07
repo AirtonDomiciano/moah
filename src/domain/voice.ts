@@ -43,8 +43,10 @@ export interface VoiceLimits {
 }
 
 export const DEFAULT_VOICE_LIMITS: VoiceLimits = {
-  noSpeechMs: 4_000,
+  /** Silêncio contínuo, sem fala do usuário, encerra a sessão. Não corta uma fala em curso. */
+  noSpeechMs: 30_000,
   silenceAfterSpeechMs: 700,
+  /** Permanece no tipo. A sessão não usa este teto para encerrar nem para cortar a fala. */
   maxListenMs: 20_000,
   maxSamples: 32,
 };

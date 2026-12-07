@@ -55,7 +55,7 @@ Sem `--dominio`, o laço continua no domínio `pessoal`. `--dominio imex` usa a 
 
 O console desse comando mostra uma linha de arranque e, por turno, `estado=`, `pedido=`, `resultado=` e `erro=` quando houver falha. `Ctrl+C` fecha captura, síntese e transcrição. Se uma etapa do laço quebrar, o microfone é liberado, a linha `erro=` aparece e a escuta volta a aguardar. Uma chamada rejeitada não é erro: o estado volta a `aguardando` sem saudação.
 
-Fale o nome, espere “Estou aqui.” e diga um pedido. Exemplos que a CLI já resolve, sem modelo de linguagem:
+Fale o nome, espere “Estou aqui.” e diga o pedido. Depois da resposta o MOAH continua ouvindo, sem um novo “MOAH”, até você se despedir ou ficar cerca de 30 segundos sem falar. Exemplos que a CLI já resolve, sem modelo de linguagem:
 
 - “Quais são minhas reuniões hoje?” e “quais são minhas reuniões amanhã?” — leem a agenda Google do domínio do pedido, no fuso configurado. A lista percorre as páginas da API. Horário e dia inteiro entram na fala. Agenda vazia diz que não há reuniões. Rede, falta de autorização e Calendar API desativada têm falas diferentes. Sem a conta desse domínio, a fala continua a de conta desconectada. `moah conta google estado` mostra o endereço vinculado a `imex`. `moah conta google conectar --dominio imex` reutiliza o cliente OAuth já configurado e abre o navegador para escolher a conta. Os tokens ficam fora do Git, um arquivo por domínio. A conta pessoal ainda não conecta por esse comando. O escopo da agenda continua só leitura.
 - “Que horas são?” — relógio local.
@@ -91,7 +91,31 @@ Em 25/11 Airton escolheu a Faber como voz do laço. O catálogo oficial do Piper
 
 A escuta continua no `moah-experimental.onnx`, 16 kHz, mono, PCM 16 bits (`s16`), quadros de 1280 amostras. O limiar padrão é 0,5 e o VAD permanece desligado. Com `--diagnostico sim` a execução imprime o JSON `configuracao` (modelo, SHA-256, limiar, dispositivo, taxa, canais, formato e limites do pedido). Sem essa flag, a linha é `escuta limiar=… verificador=… limiar_verificador=…`. Não há treino automático.
 
-O microfone fecha antes de “Estou aqui.” e antes da resposta. O pedido só começa depois que a saudação termina. A captura encerra por silêncio de 0,7 s depois da fala, por 4 s sem fala, ou aos 8 s. A cauda anterior à saudação entra nesse áudio, mas pico alto sozinho não inicia o pedido: a contagem do silêncio só começa quando há presença de fala, o mesmo critério do clipe de confirmação. Sem fala até a espera, a escuta volta a aguardar e não transcreve nem consulta. O texto vai para `moah voz pedido`. “Que horas são?”, “que hora é” e “me diz as horas” respondem o relógio local, sem LLM. Pedido não reconhecido fala que o comando ainda não está disponível. “Me lembro de …” sem prazo continua sem agendar e sem essa frase. Silêncio fala “Não ouvi o pedido.” Falha de transcrição fala “Não consegui transcrever.” `Ctrl+C` fecha captura, síntese e STT.
+O microfone fecha antes de “Estou aqui.” e antes da resposta. O pedido só começa depois que a saudação termina. A cauda anterior à saudação entra nesse áudio, mas pico alto sozinho não inicia o pedido: a contagem do silêncio só começa quando há presença de fala, o mesmo critério do clipe de confirmação. Uma pausa de 0,7 s depois dessa fala fecha o turno. A sessão não tem duração máxima. Cerca de 30 s contínuos sem fala do usuário, contados só enquanto o MOAH já terminou de falar e está ouvindo, voltam à espera do nome e não dizem “Não ouvi o pedido.” Fala que começa antes desses 30 s segue até a pausa de 0,7 s. Síntese, transcrição e ferramenta não entram nessa conta. Ruído que não passa na presença de fala não reinicia o prazo. O texto vai para `moah voz pedido`, com o contexto temporário da sessão. “Que horas são?”, “que hora é” e “me diz as horas” respondem o relógio local, sem LLM. Pedido não reconhecido fala que o comando ainda não está disponível. “Me lembro de …” sem prazo continua sem agendar e sem essa frase. Texto com fala e transcrição vazia fala “Não ouvi o pedido.” e a sessão continua. Falha de transcrição fala “Não consegui transcrever.” e a sessão continua. `Ctrl+C` fecha captura, síntese e transcrição.
+
+## Conversa contínua — 04/12/2026
+
+“MOAH” abre a sessão. A frase seguinte não precisa do nome. O arquivo temporário do turno guarda assunto, número de US, pergunta pendente e o que já foi encaminhado. Ele não entra no Git e é apagado ao encerrar. Lembrete, registro e review já disparados permanecem.
+
+Despedidas: “Obrigado, era isso.”, “Valeu, pode encerrar.”, “Até depois.”, “Pode descansar.” e “Encerra a conversa.” O MOAH responde “Até depois.” e volta a esperar o nome. “Obrigado, agora revisa outra US” continua e pergunta a nova US. “Como encerrar uma reunião?” não encerra. Se havia uma pergunta pendente, “não, obrigado” encerra.
+
+“Faz um code review” pergunta “Qual é a US?”. No domínio `imex`, o número segue o mesmo encaminhamento de `moah review us`. A mesma US não é enviada de novo só porque ficou no histórico. “E depois veja as pendências dela.” lê as pendências locais que citam essa US. Fora de `imex`, o review não é enviado.
+
+A interrupção enquanto o MOAH fala não está disponível: o microfone fica fechado durante a síntese. O teste automático não usa o microfone:
+
+```bash
+npm test
+python3 scripts/voz/test_sessao_conversa.py
+python3 scripts/voz/janela_pedido.py
+```
+
+O segundo comando precisa do Python do runtime de voz, o mesmo que já roda `test_turno_escuta.py`. No headset, com o laço aberto:
+
+```bash
+npm run moah -- voz uso --dominio imex
+```
+
+Fale “MOAH, faz um code review.”, responda o número, peça as pendências e encerre com “Obrigado, era isso.”. Uma pausa curta não deve derrubar a sessão. Cerca de 30 s sem falar devem voltar à espera do nome, sem aviso. Isso ainda não foi ouvido no JBL.
 
 O diagnóstico não grava áudio. Uma linha por segundo, mais o evento de ativação:
 
