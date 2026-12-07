@@ -33,16 +33,17 @@ import { REMINDER_INCOMPLETE_SPEECH, parseLocalReminder } from "./reminders/inde
 import { AGENDA_DATE_SPEECH } from "./agenda-voice.js";
 import type { VoiceModelFailure } from "./voice-model.js";
 import {
-  catalogView,
   contextsCited,
   defaultContextCatalog,
   readContexts,
   toolAllowed,
   toolSpec,
-  TOOL_SPECS,
   type ContextCatalog,
 } from "./context-catalog.js";
 import { resolveVoiceIntent, VOICE_COMMAND_UNAVAILABLE_SPEECH, type VoiceRequestResult } from "./voice-request.js";
+
+import { asksCurrentPublicFact, claimsFreshFact, conversationPrompt, interpretationPayload } from "./dialogue-context.js";
+import { asksWeather, answerWeather, weatherIsFresh, parseWeatherSnapshot, type WeatherSnapshot } from "./weather-dialogue.js";
 
 export { normalizeUtterance };
 
@@ -74,6 +75,9 @@ export interface VoiceDialogue {
   propostaGeral?: string | null;
   esclarecimento: MeaningClarification | null;
   ultimoResultado: DialogueOutcome | null;
+  clima?: WeatherSnapshot | null;
+  aguardandoCidade?: boolean;
+  diaClimaPendente?: 0 | 1;
   acoes: string[];
 }
 
@@ -219,6 +223,7 @@ export async function executeDialogueTurn(input: {
   provider: LlmProvider | null;
   modeloFalha?: VoiceModelFailure | null;
   catalogo?: ContextCatalog;
+  cidadeClima?: string | null;
   yogurt?: YogurtConfig;
   yogurtReader?: YogurtCall;
   fetchImpl?: typeof fetch;
@@ -236,6 +241,15 @@ export async function executeDialogueTurn(input: {
   let session = cloneDialogue(input.state);
   try {
     const normalized = stripWake(normalizeUtterance(text));
+    if (asksWeather(normalized) || (session.aguardandoCidade && !isClosingUtterance(normalized) && /^[\p{L} ,.-]{2,80}$/u.test(text.trim()) && !/\b(obrigad[oa]|valeu|explica|quero|nao|deixa|esquece|horas|revisar|api|amanha)\b/.test(normalized))) {
+      trace.decisao = "clima";
+      trace.etapa = "ferramenta";
+      trace.categoria = null;
+      const result = await weatherTurn(input, session, text);
+      trace.categoria = result.status === "unavailable" ? "clima_indisponivel" : null;
+      return result;
+    }
+    session.aguardandoCidade = false;
     if (asksCurrentPublicFact(normalized)) {
       session.proposta = null;
       session.propostaGeral = null;
@@ -257,7 +271,7 @@ export async function executeDialogueTurn(input: {
       session.esclarecimento = null;
     } else if (input.provider && !isClosingUtterance(normalized) && !mentionsReview(normalized) && !session.proposta) {
       try {
-        const interpretation = await interpretConversation(input.provider, input.domain, session, text, input.catalogo ?? defaultContextCatalog());
+        const interpretation = await interpretConversation(input.provider, input.domain, session, text, input.catalogo ?? defaultContextCatalog(), input.context.now(), input.context.timeZone);
         trace.modelo = interpretation.modelo ?? trace.modelo;
         const applied = await applyConversation(input, session, text, normalized, interpretation);
         trace.origem = "modelo";
@@ -431,6 +445,7 @@ function finish(
   state: VoiceDialogue,
   conversa: "aberta" | "encerrada",
 ): VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue } {
+  if (conversa === "encerrada") return { ...result, conversa, dialogo: emptyDialogue() };
   const spoken = result.speak ?? result.terminal;
   const dialogo = spoken ? withAssistant(state, spoken) : cloneDialogue(state);
   dialogo.ultimoResultado = {
@@ -595,6 +610,9 @@ function cloneDialogue(state: VoiceDialogue): VoiceDialogue {
       ? { pergunta: state.esclarecimento.pergunta, hipotese: state.esclarecimento.hipotese }
       : null,
     ultimoResultado: state.ultimoResultado ? { ...state.ultimoResultado } : null,
+    clima: state.clima ? { ...state.clima } : null,
+    aguardandoCidade: state.aguardandoCidade ?? false,
+    diaClimaPendente: state.diaClimaPendente ?? 0,
   };
 }
 
@@ -626,6 +644,9 @@ function parseDialogue(value: unknown): VoiceDialogue {
     propostaGeral: typeof record.propostaGeral === "string" ? record.propostaGeral : null,
     esclarecimento: parseClarification(record.esclarecimento),
     ultimoResultado: parseOutcome(record.ultimoResultado),
+    clima: parseWeatherSnapshot(record.clima),
+    aguardandoCidade: record.aguardandoCidade === true,
+    diaClimaPendente: record.diaClimaPendente === 1 ? 1 : 0,
     acoes: Array.isArray(record.acoes) ? record.acoes.filter((item): item is string => typeof item === "string") : [],
   };
 }
@@ -929,6 +950,9 @@ async function executePlan(
   const catalog = input.catalogo ?? defaultContextCatalog();
   const reads = etapas.filter((etapa): etapa is Extract<DialogueStage, { tipo: "recuperar" }> => etapa.tipo === "recuperar");
   const tools = etapas.filter((etapa): etapa is Extract<DialogueStage, { tipo: "ferramenta" }> => etapa.tipo === "ferramenta");
+  if (tools.some(etapa => etapa.acao === "weather") && etapas.length !== 1) {
+    throw new DialogueContractError();
+  }
   const cited = contextsCited(normalized, catalog);
   if (reads.some((etapa) => etapa.contextos.length === 0) && cited.length > 1) {
     const speak = `Qual contexto devo usar: ${cited.join(" ou ")}?`;
@@ -964,6 +988,10 @@ async function executePlan(
     if (spec.confirmacao === "deny" || !toolAllowed(catalog, etapa.acao, input.domain)) {
       bloqueio = spec.confirmacao === "deny" ? WEB_SEARCH_LIMIT : "Essa capacidade não está disponível nesta sessão.";
       continue;
+    }
+    if (etapa.acao === "weather") {
+      // A weather turn executes only this read; no private history is sent to the API.
+      return { decisao: "clima", result: await weatherTurn(input, session, text, etapa.valor) };
     }
     const canonical = canonicalRequest(etapa.acao, etapa.valor);
     if (canonical.kind === "absent") {
@@ -1061,6 +1089,8 @@ async function interpretConversation(
   state: VoiceDialogue,
   text: string,
   catalog: ContextCatalog,
+  now: Date,
+  timeZone: string,
 ): Promise<ConversationInterpretation> {
   const result = await provider.complete({
     tools: [],
@@ -1068,11 +1098,13 @@ async function interpretConversation(
       { role: "system", content: conversationPrompt() },
       ...(asksCurrentPublicFact(stripWake(normalizeUtterance(text))) ? [] : state.turns.slice(-8)).map((turn) => ({
         role: turn.papel === "usuario" ? ("user" as const) : ("assistant" as const),
-        content: turn.texto.slice(0, 700),
+        content: state.clima && !weatherIsFresh(state.clima, now) && turn.texto === state.clima.resumo
+          ? "A previsão anterior expirou. Consulte novamente antes de afirmar o clima atual."
+          : turn.texto.slice(0, 700),
       })),
       {
         role: "user",
-        content: JSON.stringify(interpretationPayload(domain, state, text, catalog)),
+        content: JSON.stringify(interpretationPayload(domain, state, text, catalog, now, timeZone)),
       },
     ],
   });
@@ -1158,53 +1190,6 @@ function parseStage(value: unknown): DialogueStage[] {
   return [];
 }
 
-function interpretationPayload(domain: Domain, state: VoiceDialogue, text: string, catalog: ContextCatalog): Record<string, unknown> {
-  const norm = stripWake(normalizeUtterance(text));
-  const citados = asksCurrentPublicFact(norm) ? [] : contextsCited(norm, catalog);
-  const payload: Record<string, unknown> = {
-    dominioDaSessao: domain,
-    mensagemOriginal: text.slice(0, 2000),
-    catalogo: catalogView(catalog),
-    ferramentas: TOOL_SPECS.map((item) => ({ id: item.id, confirmacao: item.confirmacao })),
-    contextosCitados: citados,
-  };
-  if (state.esclarecimento && !asksCurrentPublicFact(norm)) {
-    payload.esclarecimentoPendente = state.esclarecimento;
-  }
-  if (isWhyQuestion(norm) && state.ultimoResultado && !asksCurrentPublicFact(norm)) {
-    payload.ultimoResultado = state.ultimoResultado;
-  }
-  if (citados.length === 1 && state.propostaGeral) {
-    payload.acaoProposta = state.propostaGeral;
-  }
-  return payload;
-}
-
-function asksCurrentPublicFact(norm: string): boolean {
-  const subject = /\b(episodio|serie|seriado|filme|noticia|noticias|lancamento|estreia)\b/.test(norm);
-  const fresh = /\b(quando|ultimo|ultima|proximo|proxima|novo|nova|saiu|lanca|lancou|estreia|hoje|agora)\b/.test(norm);
-  return subject && fresh;
-}
-
-function claimsFreshFact(text: string): boolean {
-  const norm = normalizeUtterance(text);
-  return /\b20\d{2}\b/.test(norm) || /\b\d{1,2}\/\d{1,2}\b/.test(text) || /\b(estreia|lanca|lancou|saiu|disponivel em)\b/.test(norm);
-}
-
-function conversationPrompt(): string {
-  return [
-    "Você é MOAH, assistente geral de Airton. O catálogo recebido lista os contextos especializados. Assunto ausente do catálogo é conversa geral.",
-    "Um pedido pode exigir várias etapas, em sequência. Não trate as etapas como exclusivas.",
-    "responder: conhecimento do modelo. esclarecer: só quando a ambiguidade muda a resposta ou a ação. recuperar: ids que já estão no catálogo e uma consulta curta. ferramenta: consulta ou ação listada em ferramentas. encerrar: despedida com o assunto concluído.",
-    "Não invente contexto, fonte, acesso ou ferramenta. Se o id não estiver no catálogo, não use.",
-    "Recupere só o necessário. Mais de um id é permitido quando o pedido precisar de cada um e cada um estiver no catálogo.",
-    "Pergunte qual contexto somente se dois itens do catálogo servirem ao mesmo pedido e não der para decidir.",
-    "A confirmação segue o campo confirmacao da ferramenta. Não peça confirmação de uma ferramenta allow.",
-    "A ferramenta web está indisponível. Para fato atual, não invente data nem notícia.",
-    "Não descreva a escolha da fonte. Não misture memória privada de um contexto com uma consulta pública.",
-    'JSON: {"etapas":[{"tipo":"responder","texto":"..."}|{"tipo":"esclarecer","texto":"...","hipotese":null}|{"tipo":"recuperar","contextos":["id"],"consulta":"..."}|{"tipo":"ferramenta","acao":"...","valor":"..."}|{"tipo":"encerrar","texto":"..."}]}',
-  ].join(" ");
-}
 
 export function catalogSpeech(domain: Domain, catalog: ContextCatalog = defaultContextCatalog()): string {
   const extras = [
@@ -1219,7 +1204,7 @@ export function catalogSpeech(domain: Domain, catalog: ContextCatalog = defaultC
     ),
   ];
   const extra = extras.length > 0 ? ` Também posso ${extras.join(" e ")}, com a confirmação dessa capacidade.` : "";
-  return `Converso sobre assuntos gerais quando o modelo está disponível. Os contextos especializados ficam no catálogo e não limitam os assuntos. Sem o modelo, digo as horas, leio a agenda, listo pendências, digo onde paramos, resumo um dia com data, crio ou altero lembrete local e consulto o Yogurt se estiver habilitado.${extra} Não tenho pesquisa na internet e não invento notícia nem data de lançamento. Não anoto nem envio mensagens.`;
+  return `Converso sobre assuntos gerais quando o modelo está disponível. Os contextos especializados ficam no catálogo e não limitam os assuntos. Também consulto a previsão do tempo para uma cidade informada. Sem o modelo, digo as horas, leio a agenda, listo pendências, digo onde paramos, resumo um dia com data, crio ou altero lembrete local e consulto o Yogurt se estiver habilitado.${extra} Não tenho pesquisa na internet e não invento notícia nem data de lançamento. Não anoto nem envio mensagens.`;
 }
 
 function degradationSpeech(categoria: string | null): string {
@@ -1310,4 +1295,25 @@ function canonicalRequest(action: string, value: string): Canon {
     return { kind: "original" };
   }
   return { kind: "absent" };
+}
+
+/** Only city and day cross the weather boundary. Never send transcript/history. */
+async function weatherTurn(
+  input: Parameters<typeof executeDialogueTurn>[0], session: VoiceDialogue, text: string, city?: string,
+): Promise<SpokenTurn> {
+  const explicit = /\bem\s+([\p{L} ,.-]{2,80}?)[?!.]*$/iu.exec(text)?.[1]?.trim().replace(/\s+(hoje|amanh[ãa])$/iu, "");
+  const bareCity = session.aguardandoCidade ? text.trim() : null;
+  const remembered = session.clima && weatherIsFresh(session.clima, input.context.now()) ? session.clima.cidadeConsulta : null;
+  const cidade = explicit ?? bareCity ?? (city?.trim() || null) ?? input.cidadeClima ?? remembered ?? null;
+  const day = /\bamanha\b/.test(normalizeUtterance(text)) ? 1 : session.aguardandoCidade ? session.diaClimaPendente ?? 0 : 0;
+  session.diaClimaPendente = day;
+  const response = await answerWeather({ cidade, day, now: input.context.now(), fetchImpl: input.fetchImpl ?? fetch });
+  session.aguardandoCidade = response.needsCity;
+  session.clima = response.snapshot;
+  session.propostaGeral = null;
+  session.proposta = null;
+  session.esclarecimento = null;
+  const state = pushTurn(session, text, null);
+  state.assunto = "clima";
+  return finish(response.result, state, "aberta");
 }

@@ -241,7 +241,7 @@ def _cenario_console_enxuto() -> None:
     assert any(linha.startswith("resultado=") and "hora" in linha for linha in saida.splitlines())
     assert "pedido motivo=" not in saida and "diagnostico stt" not in saida
     assert not any(linha.startswith("{") for linha in saida.splitlines())
-    assert falas[0] == "Estou aqui." and "hora" in falas[-1]
+    assert falas[0] == "Opa, Airton! Pode falar." and "hora" in falas[-1]
     assert stt.chamadas == 1
 
 
@@ -279,7 +279,7 @@ def _self_test() -> None:
     assert fases.count("ouvindo") == 1, fases
     assert fases[-1] == "aguardando", fases
     assert "O modelo de linguagem está indisponível." in saida
-    assert falas[0] == "Estou aqui."
+    assert falas[0] == "Opa, Airton! Pode falar."
     assert falas[-1] == "O modelo de linguagem está indisponível."
     falando = [json.loads(linha) for linha in saida.splitlines() if linha.startswith("{") and '"falando"' in linha]
     assert falando[-1]["texto"] == "abre a porta"
@@ -291,7 +291,7 @@ def _self_test() -> None:
 
     saida, falas, stt = _rodar("Que horas são?", None, True)
     assert _fases(saida)[-1] == "aguardando"
-    assert falas[0] == "Estou aqui."
+    assert falas[0] == "Opa, Airton! Pode falar."
     assert "hora" in falas[-1]
     assert "Que horas são?" not in falas
     assert stt.chamadas == 1
@@ -301,7 +301,7 @@ def _self_test() -> None:
     fases = _fases(saida)
     assert fases[-1] == "aguardando", fases
     assert "transcrevendo" not in fases and "executando" not in fases
-    assert falas == ["Estou aqui."]
+    assert falas == ["Opa, Airton! Pode falar."]
     assert stt.chamadas == 0
     assert "presenca=sem_fala" in _pedido_linha(saida) and "motivo=espera" in _pedido_linha(saida)
     assert "encaminhaConsulta" not in saida and "diagnostico stt" not in saida
@@ -309,7 +309,7 @@ def _self_test() -> None:
     saida, falas, stt = _rodar(None, "stt indisponível", True)
     assert _fases(saida)[-1] == "aguardando"
     assert "stt indisponível" in saida
-    assert falas == ["Estou aqui.", "Não consegui transcrever."]
+    assert falas == ["Opa, Airton! Pode falar.", "Não consegui transcrever."]
     assert stt.chamadas == 1
 
     _cenarios_da_cauda()
@@ -337,7 +337,7 @@ def _cenarios_da_cauda() -> None:
     assert "motivo=espera" in _pedido_linha(saida), _pedido_linha(saida)
     assert "presenca=sem_fala" in saida
     assert stt.chamadas == 0 and "executando" not in _fases(saida)
-    assert falas == ["Estou aqui."]
+    assert falas == ["Opa, Airton! Pode falar."]
     assert "Legenda indevida" not in saida
 
     # Ruído ao vivo, sem fala: o pico não encerra no silêncio curto nem chama o STT.
@@ -353,7 +353,7 @@ def _cenarios_da_cauda() -> None:
         pausa_s=pausa,
     )
     assert "motivo=espera" in _pedido_linha(saida), _pedido_linha(saida)
-    assert stt.chamadas == 0 and falas == ["Estou aqui."]
+    assert stt.chamadas == 0 and falas == ["Opa, Airton! Pode falar."]
 
     # Pergunta depois da saudação, com demora maior que o silêncio e menor que a espera.
     pergunta = _quadros_fala("que horas são")

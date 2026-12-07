@@ -10,7 +10,7 @@ Pesquisa na internet não está implementada. Fato atual, como estreia ou lança
 
 Implementação anterior, de 07/12/2026: o modelo configurado recebe o recorte do turno e devolve JSON. O runtime valida a decisão. Não há execução de ferramentas arbitrárias.
 
-Ferramentas já existentes: relógio, agenda hoje/amanhã, pendências, checkpoint, resumo por data, criação de lembrete e review Imex. Assunto fora dessa lista pode ser respondido pelo modelo. Este capítulo não adiciona pesquisa na internet nem a memória de inglês. Review e lembrete propostos pelo modelo exigem confirmação do pedido exato. A pergunta de esclarecimento e sua resposta ficam no histórico. Recusas e mudanças de assunto substituem a proposta, sem executá-la.
+Ferramentas já existentes: relógio, agenda hoje/amanhã, pendências, checkpoint, resumo por data, criação de lembrete e review Imex. Assunto fora dessa lista pode ser respondido pelo modelo. Este capítulo não adiciona pesquisa na internet nem a memória de inglês. Review proposto pelo modelo exige confirmação do pedido exato; o lembrete segue a política allow vigente, com parâmetros validados pelo executor. A pergunta de esclarecimento e sua resposta ficam no histórico. Recusas e mudanças de assunto substituem a proposta, sem executá-la.
 
 Respostas explicativas não disparam ferramentas. Resultado anterior é incluído no histórico; o modelo recebe instrução para não afirmar execução sem evidência. Essa instrução não garante precisão factual do modelo.
 
@@ -31,4 +31,8 @@ Limites: não há benchmark do modelo real; consultas ao Yogurt continuam dispon
 
 ## Encerramento e diagnóstico
 
-O contrato agora admite end para despedidas contextuais, limpando a sessão após a resposta. O fluxo de review existente em da5f187 é preservado. Diagnóstico opcional: MOAH_DIALOGUE_DIAGNOSTICS=1 npm run moah -- voz uso --dominio imex. A saída stderr informa origem, decisão, provedor, modelo e duração; não imprime mensagens, endpoint, credenciais nem detalhes internos de erro. Falhas aparecem como falha_inferencia_ou_contrato. Origem determinística com provedor nulo indica ausência de modelo ativo nessa chamada, não prova de GPU. Verificar a GPU no servidor local continua sendo validação externa.
+O contrato agora admite end para despedidas contextuais, limpando a sessão após a resposta. O fluxo de review existente em da5f187 é preservado. Diagnóstico opcional: MOAH_DIALOGUE_DIAGNOSTICS=1 npm run moah -- voz uso --dominio imex. A saída stderr informa origem, decisão, provedor, modelo e duração; não imprime mensagens, endpoint, credenciais nem detalhes internos de erro. Falhas distinguem configuração, ausência do provedor, inferência e contrato inválido. Origem determinística com provedor nulo indica ausência de modelo ativo nessa chamada, não prova de GPU. Verificar a GPU no servidor local continua sendo validação externa.
+
+## Conversa de voz e previsão
+
+A montagem do contexto foi separada em `dialogue-context.ts`, com identidade, data/fuso, capacidades e evidência recente. Clima é uma capacidade própria de leitura pública, não pesquisa geral na web. Consulte o [contrato de produto](../produto/conversa-voz.md) e o [roteiro de teste](conversa-voz-teste.md).

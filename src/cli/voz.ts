@@ -85,6 +85,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       google: config.google,
       provider: modelo.provider,
       modeloFalha: modelo.falha,
+      cidadeClima: process.env.MOAH_WEATHER_CITY ?? null,
       yogurt: config.yogurt,
       review: {
         probe: cursorReviewProbe(reviewSettings),

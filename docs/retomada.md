@@ -159,3 +159,6 @@ O capítulo 6 avisava 10 e 2 minutos só com o laço aberto e descartava a reuni
 ## Manutenção
 
 Ao fechar capítulo: atualize este arquivo, link o relatório em `cursror-dev/execucoes/`, não versionar áudio, pesos nem credenciais.
+## Conversa natural e clima — 07/12/2026
+
+Sobre `223fe5d`, implementado capítulo de organização do contexto, tom de conversa, limpeza da sessão encerrada e previsão real de hoje/amanhã pela Open-Meteo. Sem cidade, pergunta; `MOAH_WEATHER_CITY` é opcional. Histórico corporativo não é enviado ao serviço de clima. A evidência vale por 15 minutos. Conversa sobre corrida usa a previsão recente no contexto do modelo. Não há prova no Debian/JBL nem restauração comprovada do servidor LLM. O novo trabalho foi preparado em checkout separado e não publicado no remoto. Contrato: [produto](produto/conversa-voz.md). Execução e limites: [relatório](../cursror-dev/execucoes/2026-12-07-004-conversa-voz-contexto.md). Próximo passo: aplicar a entrega sobre a versão em uso e validar modelo por texto, depois a conversa no microfone seguindo [roteiro](operacao/conversa-voz-teste.md).

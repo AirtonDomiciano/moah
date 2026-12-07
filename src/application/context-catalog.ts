@@ -52,6 +52,7 @@ export interface MemoryAccess {
 }
 
 export const TOOL_SPECS: readonly ToolSpec[] = [
+  { id: "weather", descricao: "consultar previsão do tempo hoje ou amanhã; valor: cidade explícita ou vazio", confirmacao: "allow", escopo: "geral" },
   { id: "clock", descricao: "dizer as horas", confirmacao: "allow", escopo: "geral" },
   { id: "agenda", descricao: "ler a agenda", confirmacao: "allow", escopo: "geral" },
   { id: "pending", descricao: "listar pendências", confirmacao: "allow", escopo: "geral" },
@@ -133,9 +134,8 @@ export function contextsCited(norm: string, catalog: ContextCatalog): string[] {
 
 export function toolAllowed(catalog: ContextCatalog, action: string, domain: Domain): boolean {
   const spec = toolSpec(action);
-  if (!spec || spec.escopo === "geral") {
-    return true;
-  }
+  if (!spec) return false;
+  if (spec.escopo === "geral") return true;
   const owners = catalog.contextos.filter((item) => item.capacidades.includes(action));
   return owners.some((item) => item.dominios.includes(domain));
 }

@@ -302,3 +302,7 @@ Data: 03/11/2026. Origem: proposta técnica depois da prova de hardware. Respons
 - **Comportamento:** pedido explícito segue direto. Fala provável, com palavra incerta, pergunta com a US já entendida e espera confirmação. “Sim”, “isso” e “pode fazer” confirmam. Correção de número atualiza a US. Recusa e resposta ambígua não encaminham. Mudança de assunto abandona a proposta. Sem ação sustentada, a pergunta não inventa review.
 - **Aceite observável:** `npm test` cobre variações de transcrição, confirmação curta, correção, recusa, ambiguidade e mudança de assunto, com executor simulado. Relato: [2026-12-07-001](cursror-dev/execucoes/2026-12-07-001-interpretacao-da-fala.md). Decisão: [ADR 0024](docs/arquitetura/decisoes/0024-interpretacao-da-fala.md).
 
+
+## Conversa de voz natural — pedido de 07/12/2026
+
+Origem: pedido explícito de Airton nesta conversa. Responsabilidade: MOAH mantém contexto temporário e executa consultas por capacidades verificadas; desenvolvimento prepara código/testes e Airton valida no Debian. Estado: implementação do capítulo e testes automáticos, com prova no modelo e microfones reais pendente. Aceite: nome → pergunta de clima → comentário sobre corrida → continuação → despedida. [Contrato](docs/produto/conversa-voz.md), [roteiro](docs/operacao/conversa-voz-teste.md) e [evidência](cursror-dev/execucoes/2026-12-07-004-conversa-voz-contexto.md). Não declara conclusão do processo de voz completo.
