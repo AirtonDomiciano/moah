@@ -1,7 +1,7 @@
 import type { Domain } from "../../domain/constants.js";
 import type { LlmToolDefinition } from "../../domain/llm.js";
-import type { ToolExecution } from "../query-tools.js";
-import type { JobContext } from "../jobs.js";
+import type { ToolExecution } from "../memory/query-tools.js";
+import type { JobContext } from "../runtime/jobs.js";
 import { cancelLocalReminder, rescheduleLocalReminder, scheduleLocalReminder } from "./schedule.js";
 import type { SessionReminderStore } from "./session.js";
 import { processSessionReminders } from "./session.js";

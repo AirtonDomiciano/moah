@@ -5,7 +5,7 @@ import { AppError } from "../src/domain/errors.js";
 import { civilDayBounds } from "../src/domain/time.js";
 import type { NormalizedRecord, WorkRecord } from "../src/domain/types.js";
 import { validateRecord } from "../src/domain/validate.js";
-import { openDatabase } from "../src/infrastructure/database.js";
+import { openDatabase } from "../src/infrastructure/storage/database.js";
 import {
   completeAction,
   countRecords,
@@ -14,8 +14,8 @@ import {
   listActions,
   listRecordsInRange,
   writeRecord,
-} from "../src/infrastructure/repository.js";
-import { runInTransaction } from "../src/infrastructure/transaction.js";
+} from "../src/infrastructure/storage/repository.js";
+import { runInTransaction } from "../src/infrastructure/storage/transaction.js";
 import { tempDir } from "./helpers.js";
 
 const CREATED = "2026-10-28T15:00:00.000Z";

@@ -99,7 +99,7 @@ def _self_test() -> None:
         pausa_s=pausa,
     )
     assert textos == ["que horas são", "abre a porta"], textos
-    assert falas[0] == "Estou aqui."
+    assert falas[0] == "Opa, Airton! Pode falar."
     assert falas[1:] == ["São dez horas.", "Ainda não."], falas
     assert _fases(saida).count("ouvindo") >= 2
     assert "MOAH" not in " ".join(textos)
@@ -125,7 +125,7 @@ def _self_test() -> None:
         pausa_s=pausa,
     )
     assert textos == []
-    assert falas == ["Estou aqui."], falas
+    assert falas == ["Opa, Airton! Pode falar."], falas
     assert "motivo=espera" in saida
     assert "Não ouvi o pedido." not in saida
 
@@ -152,7 +152,7 @@ def _self_test() -> None:
         pausa_s=pausa,
     )
     assert textos == [], textos
-    assert falas == ["Estou aqui."]
+    assert falas == ["Opa, Airton! Pode falar."]
     assert "motivo=espera" in saida
 
     # A execução demorada não conta na espera: a frase seguinte ainda entra.
@@ -182,7 +182,7 @@ def _self_test() -> None:
         pausa_s=pausa,
     )
     assert textos == ["que horas são"], textos
-    assert falas == ["Estou aqui.", "Até depois."], falas
+    assert falas == ["Opa, Airton! Pode falar.", "Até depois."], falas
     assert _fases(saida)[-1] == "aguardando"
     print("ok")
 

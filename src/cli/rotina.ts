@@ -2,15 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { listEvents, snoozeReminder, syncSyntheticCalendar, tickReminders, type CalendarEventInput } from "../application/calendar.js";
-import { enqueueJob } from "../application/jobs.js";
-import { importTranscript, readMeeting } from "../application/meetings.js";
-import { markServiceStarted, markServiceStopped, processOnce, recoverService, requestServiceStop, serviceHealth, stopRequested } from "../application/service.js";
-import { backupDatabase, migrateDatabase, previewMigration, restoreDatabase } from "../application/storage.js";
+import { listEvents, snoozeReminder, syncSyntheticCalendar, tickReminders, type CalendarEventInput } from "../application/agenda/calendar.js";
+import { enqueueJob } from "../application/runtime/jobs.js";
+import { importTranscript, readMeeting } from "../application/runtime/meetings.js";
+import { markServiceStarted, markServiceStopped, processOnce, recoverService, requestServiceStop, serviceHealth, stopRequested } from "../application/runtime/service.js";
+import { backupDatabase, migrateDatabase, previewMigration, restoreDatabase } from "../infrastructure/storage/maintenance.js";
 import { AppError } from "../domain/errors.js";
 import { isDomain, type Domain } from "../domain/constants.js";
 import type { AppConfig } from "../infrastructure/config.js";
-import { checkVolume, parseMountTable, pathIsInside } from "../infrastructure/volume.js";
+import { checkVolume, parseMountTable, pathIsInside } from "../infrastructure/storage/volume.js";
 import { one, rejectUnknown, type ParsedArgs } from "./parse-args.js";
 import { printJson } from "./present.js";
 
@@ -236,7 +236,7 @@ async function handleMeeting(
   }
   if (action === "acompanhar") {
     rejectUnknown(parsed.options, ["uma"]);
-    const { runMeetingCompanion } = await import("../application/meeting-companion.js");
+    const { runMeetingCompanion } = await import("../application/agenda/meeting-companion.js");
     const once = one(parsed.options, "uma") === "sim";
     try {
       await runMeetingCompanion({
@@ -263,7 +263,7 @@ async function handleMeeting(
     if (!codigo || !estado || !instante) {
       throw new AppError("Uso: moah reuniao participacao --codigo abc-defg-hij --estado chamada --instante <ISO>.", "validation");
     }
-    const { recordMeetSignal, validateSignalMessage } = await import("../application/meeting-followup.js");
+    const { recordMeetSignal, validateSignalMessage } = await import("../application/agenda/meeting-followup.js");
     const now = context.now();
     const valid = validateSignalMessage(
       { versao: 1, origem: "meet-participacao", codigo, estado, instante },

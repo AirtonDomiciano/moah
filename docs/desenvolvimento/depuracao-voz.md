@@ -4,7 +4,7 @@ Atualizado em 23/11/2026.
 
 ## Como o Node chega ao Python
 
-`moah voz escutar` (`src/cli/voz.ts`) chama `runVoiceScript` (`src/infrastructure/wake-command.ts`):
+`moah voz escutar` (`src/cli/voz.ts`) chama `runVoiceScript` (`src/infrastructure/audio/wake-command.ts`):
 
 1. Lê `$MOAH_VOICE_DIR/runtime.json` (padrão `~/.local/share/moah/voz/runtime.json`).
 2. Usa o campo **`python`** desse arquivo — tipicamente o venv do treino openWakeWord (`hey_pran_env`), **não** o venv do STT.

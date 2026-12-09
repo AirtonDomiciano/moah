@@ -31,6 +31,8 @@ Comandos:
   moah conta google estado
   moah conta google desconectar --dominio imex
   moah voz pedido --texto <pedido> [--dominio pessoal|imex|aluai] [--dialogo <arquivo absoluto>]
+  moah voz diagnostico
+  moah voz preparar [--modelo <nome-local-instalado>]
   moah voz uso [--dominio pessoal|imex|aluai] [--microfone jbl|camera]
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
   moah voz avisos --dominio imex
@@ -114,7 +116,7 @@ Arquivos:
   modelsDir é o diretório dos pesos, absoluto e fora do Git. O adaptador HTTP não lê esses arquivos.
   Variáveis: MOAH_LLM_PROVIDER, MOAH_LLM_BASE_URL, MOAH_LLM_MODEL, MOAH_LLM_MODELS_DIR, MOAH_LLM_TIMEOUT_MS, MOAH_LLM_MAX_TOOL_CALLS
   MOAH_LLM_API_KEY, se existir, só vai no cabeçalho Authorization e não entra no arquivo nem no log.
-  Sem configuração, conversar usa o simulador. A interpretação de uma fala incerta também. Os demais comandos não chamam modelo.
+  Sem llm configurado, conversar usa o simulador. Na sessão de voz, o modelo só entra se o provedor openai-compatible estiver configurado e responder. Sem isso, a conversa diz que o modelo está indisponível, encerra o turno e volta a esperar o nome. Os comandos determinísticos continuam e mantêm a sessão. Configuração inválida não é escondida.
   governanca é decisão manual na CLI. O modelo não concede, não revoga e não executa.
   Banco: moah.sqlite no diretório de dados. A política não isola o sistema operacional.
 

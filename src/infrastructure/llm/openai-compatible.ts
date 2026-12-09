@@ -1,4 +1,5 @@
 import { AppError } from "../../domain/errors.js";
+import { LlmProviderError } from "../../domain/llm.js";
 import type { LlmCompletion, LlmCompletionRequest, LlmProvider, LlmToolCall } from "../../domain/llm.js";
 
 export interface OpenAiCompatibleOptions {
@@ -40,11 +41,13 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         body: JSON.stringify({
           model: this.model,
           messages: request.messages.map(toWireMessage),
-          tools: request.tools.map((tool) => ({
+          ...(request.responseFormat === "json" ? { response_format: { type: "json_object" } } : {}),
+          ...(request.responseFormat === "json" && /^http:\/\/(127\.0\.0\.1|localhost):11434\/v1$/.test(this.baseUrl) ? { reasoning_effort: "none" } : {}),
+          ...(request.tools.length ? { tools: request.tools.map((tool) => ({
             type: "function",
             function: { name: tool.name, description: tool.description, parameters: tool.parameters },
           })),
-          tool_choice: "auto",
+          tool_choice: "auto" } : {}),
         }),
         signal,
       });
@@ -53,17 +56,18 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
-      throw new AppError(`O modelo respondeu HTTP ${response.status}.`, "unavailable");
+      throw new LlmProviderError(`O modelo respondeu HTTP ${response.status}.`, response.status === 401 || response.status === 403 ? "autenticacao" : "http", response.status);
     }
-    const raw = await response.text();
+    let raw: string;
+    try { raw = await response.text(); } catch (error) { throw connectionError(error); }
     if (raw.length > 1_000_000) {
-      throw new AppError("A resposta do modelo excedeu o limite aceito.", "unavailable");
+      throw new LlmProviderError("A resposta do modelo excedeu o limite aceito.", "resposta_invalida");
     }
     let body: unknown;
     try {
       body = JSON.parse(raw) as unknown;
     } catch {
-      throw new AppError("A resposta do modelo não é JSON.", "unavailable");
+      throw new LlmProviderError("A resposta do modelo não é JSON.", "resposta_invalida");
     }
     return { provider: this.id, model: this.model, ...readCompletion(body) };
   }
@@ -92,16 +96,16 @@ function toWireMessage(message: LlmCompletionRequest["messages"][number]): Recor
 
 function readCompletion(body: unknown): Pick<LlmCompletion, "content" | "toolCalls"> {
   if (typeof body !== "object" || body === null) {
-    throw new AppError("Resposta do modelo sem mensagem.", "unavailable");
+    throw new LlmProviderError("Resposta do modelo sem mensagem.", "resposta_invalida");
   }
   const choices = (body as { choices?: unknown }).choices;
   const first = Array.isArray(choices) ? choices[0] : undefined;
   if (typeof first !== "object" || first === null) {
-    throw new AppError("Resposta do modelo sem mensagem.", "unavailable");
+    throw new LlmProviderError("Resposta do modelo sem mensagem.", "resposta_invalida");
   }
   const message = (first as { message?: unknown }).message;
   if (typeof message !== "object" || message === null) {
-    throw new AppError("Resposta do modelo sem mensagem.", "unavailable");
+    throw new LlmProviderError("Resposta do modelo sem mensagem.", "resposta_invalida");
   }
   const record = message as { content?: unknown; tool_calls?: unknown };
   const content = typeof record.content === "string" ? record.content : null;
@@ -132,10 +136,10 @@ function connectionError(error: unknown): AppError {
   }
   const name = error instanceof Error ? error.name : "";
   if (name === "TimeoutError") {
-    return new AppError("Tempo esgotado ao consultar o modelo.", "unavailable");
+    return new LlmProviderError("Tempo esgotado ao consultar o modelo.", "timeout");
   }
   if (name === "AbortError") {
-    return new AppError("Consulta ao modelo cancelada.", "validation");
+    return new LlmProviderError("Consulta ao modelo cancelada.", "cancelado");
   }
-  return new AppError("Modelo indisponível. Verifique o endereço configurado.", "unavailable");
+  return new LlmProviderError("Modelo indisponível. Verifique o endereço configurado.", "conexao");
 }

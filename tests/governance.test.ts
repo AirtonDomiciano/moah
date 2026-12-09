@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { Worker } from "node:worker_threads";
-import { converse } from "../src/application/converse.js";
+import { converse } from "../src/application/conversation/converse.js";
 import {
   executeFake,
   grantApproval,
@@ -13,14 +13,14 @@ import {
   pauseExecutor,
   executorIsPaused,
   type GovernanceContext,
-} from "../src/application/governance.js";
-import { registerRecord } from "../src/application/work-log.js";
-import { QUERY_TOOL_DEFINITIONS } from "../src/application/query-tools.js";
+} from "../src/application/actions/governance.js";
+import { registerRecord } from "../src/application/memory/work-log.js";
+import { QUERY_TOOL_DEFINITIONS } from "../src/application/memory/query-tools.js";
 import { validateRecord } from "../src/domain/validate.js";
 import { DEMO_EFFECT_TOOL, type ActionProposal, type AuthorityContext } from "../src/domain/policy.js";
 import type { LlmCompletion, LlmProvider } from "../src/domain/llm.js";
 import { databasePath } from "../src/infrastructure/paths.js";
-import { openDatabase } from "../src/infrastructure/database.js";
+import { openDatabase } from "../src/infrastructure/storage/database.js";
 import { cliWorkspace, runCli, runCliAsync, tempDir } from "./helpers.js";
 
 const START = "2026-11-02T15:00:00.000Z";

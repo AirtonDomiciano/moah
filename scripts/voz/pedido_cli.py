@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from eventos_voz import console_enxuto, emitir_linha
@@ -44,9 +45,10 @@ def consultar_pedido(
         text=True,
         env=os.environ.copy(),
     )
+    _publicar_diagnostico(resultado.stderr or "")
     bruto = (resultado.stdout or "").strip()
     if resultado.returncode != 0 or not bruto:
-        erro = (resultado.stderr or "").strip() or bruto or "Falha ao consultar o catálogo."
+        erro = _erro_sem_diagnostico(resultado.stderr or "") or bruto or "Falha ao consultar o catálogo."
         return None, erro, False
     try:
         payload = json.loads(bruto)
@@ -66,3 +68,57 @@ def consultar_pedido(
     if not fala:
         return None, None, encerrar
     return fala, None, encerrar
+
+
+_DIAG_CHAVES = ("evento", "origem", "decisao", "provedor", "modelo", "duracaoMs", "etapa", "categoria")
+
+
+def _linhas_diagnostico(stderr: str) -> list[str]:
+    """Só o JSON do diálogo, sem transcrição, raciocínio ou credencial."""
+    linhas: list[str] = []
+    for bruta in stderr.splitlines():
+        texto = bruta.strip()
+        if not texto.startswith("{"):
+            continue
+        try:
+            payload = json.loads(texto)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(payload, dict) or payload.get("evento") != "dialogo":
+            continue
+        seguro: dict[str, object] = {}
+        for chave in _DIAG_CHAVES:
+            if chave not in payload:
+                continue
+            valor = payload[chave]
+            if isinstance(valor, bool):
+                continue
+            if valor is None:
+                if chave in ("provedor", "modelo", "categoria"):
+                    seguro[chave] = None
+                continue
+            if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+                seguro[chave] = valor
+                continue
+            if isinstance(valor, str) and valor and len(valor) <= 80 and "\n" not in valor and "://" not in valor:
+                seguro[chave] = valor
+        if seguro.get("evento") == "dialogo" and "origem" in seguro and "decisao" in seguro:
+            linhas.append(json.dumps(seguro, ensure_ascii=False))
+    return linhas
+
+
+def _publicar_diagnostico(stderr: str) -> None:
+    for linha in _linhas_diagnostico(stderr):
+        # Falhas precisam chegar ao operador mesmo no console diário.
+        if os.environ.get("MOAH_DIALOGUE_DIAGNOSTICS") == "1" or json.loads(linha).get("categoria"):
+            print(linha, file=sys.stderr, flush=True)
+
+
+def _erro_sem_diagnostico(stderr: str) -> str:
+    restantes: list[str] = []
+    for bruta in stderr.splitlines():
+        texto = bruta.strip()
+        if not texto or _linhas_diagnostico(texto):
+            continue
+        restantes.append(texto)
+    return "\n".join(restantes).strip()

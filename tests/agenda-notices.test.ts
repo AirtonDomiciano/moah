@@ -9,8 +9,8 @@ import {
   agendaNoticePhrase,
   settleAgendaNotice,
   syncImexAgendaNotices,
-} from "../src/application/agenda-notices.js";
-import { claimNext, enqueueJob, listJobsByKind } from "../src/application/jobs.js";
+} from "../src/application/agenda/agenda-notices.js";
+import { claimNext, enqueueJob, listJobsByKind } from "../src/application/runtime/jobs.js";
 import { loadConfig } from "../src/infrastructure/config.js";
 import { GOOGLE_CONNECT_SCOPES, writeTokens } from "../src/infrastructure/google/oauth.js";
 import { cliWorkspace } from "./helpers.js";

@@ -1,5 +1,39 @@
 # Ponto de retomada do MOAH
 
+## Organização do código — 07/12/2026
+
+Reorganização sobre o novo commit `cae043a`: [mapa para localizar cada capacidade](arquitetura/estrutura/README.md), [ADR 0025](arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md) e [evidências](../cursror-dev/execucoes/2026-12-07-005-arquitetura-modular.md). `application` agora agrupa conversa, voz, memória, ações, agenda, execução e avaliação. Adaptadores de armazenamento e áudio têm diretórios próprios; a montagem do provedor de voz fica em `bootstrap`. Comandos de uso não mudaram. `npm test` inclui controle de imports; 55 dependências legadas continuam explícitas. Typecheck passou; os 174 testes comportamentais tiveram o mesmo resultado da base neste ambiente: 167 passaram e 7 falharam. Os 3 novos testes arquiteturais passaram. Não houve validação de hardware. Próximo recorte: porta de memória para separar `work-log.ts` de SQLite, conforme o mapa.
+
+## Provedor e ciclo de voz — 07/12/2026
+
+Antes da instalação, `moah voz uso` falou “O modelo de linguagem está indisponível.” e voltou a `ouvindo` no mesmo turno. A causa era configuração: o config privado não tinha `llm`, não havia `MOAH_LLM_*`, e o simulador padrão virava provedor ausente. Não houve chamada HTTP.
+
+O motor local foi instalado e validado por texto nesta máquina. Ollama 0.40.21 está no usuário, a unidade `moah-llm.service` escuta só em `127.0.0.1:11434`, os pesos de `qwen3.5:9b` estão em `/media/projetos/models/ollama` e o config privado aponta para esse endpoint. `voz diagnostico` respondeu `pronto=true`. A prova no microfone continua com Airton. Detalhe: [2026-12-07-006](../cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).
+
+`voz uso` confere o modelo antes de abrir o microfone. Se a inferência falhar no meio da conversa, a sessão permanece aberta e a fala explica a falha; o pedido seguinte tenta de novo. “Beleza MOAH, obrigado!” encerra no código, com “Até depois.”, porque o qwen3.5 manteve a sessão aberta nessa frase. Relógio e os outros comandos determinísticos continuam com a sessão aberta.
+
+`verificador=teste` não é só registro. Com fala no clipe, o modo libera a decisão (`permitir=True`) e o score ainda precisa passar do limiar 0,95; abaixo disso não há saudação. O modo não grava `validado`. O manifesto local segue `validado: false`, `limiarOperacional: null`, `limiarCalibrado: 0.8`. Produção, com esse manifesto, rejeita por `modelo_nao_validado` e não saúda:
+
+```bash
+npm run moah -- voz escutar --habilitar sim --microfone jbl --confirmar-ativacao acustico --modo-verificador producao --diagnostico sim
+```
+
+O laço diário continua:
+
+```bash
+npm run moah -- voz uso
+```
+
+Para o modelo responder conversa geral, o servidor compatível precisa estar no ar e a configuração precisa apontar para ele, como em [conversa](operacao/conversa.md). `npm run validar-llm` é a avaliação desse endpoint, separada do microfone.
+
+## Assistente geral — 07/12/2026
+
+Contextos são um catálogo extensível. Imex, Aluai e inglês são os registros iniciais. Um quarto contexto sintético entra sem mudar o prompt central. Pesquisa na internet não existe. Ver [diálogo](operacao/dialogo-contextual.md). Modelo real e microfone não validados.
+
+## Diálogo geral — 07/12/2026
+
+Camada contextual sobre da5f187; ver [operação](operacao/dialogo-contextual.md). Modelo/GPU e headset real não validados.
+
 Atualizado em 07/12/2026, horário de São Paulo.
 
 ## Fala incerta — 07/12/2026
@@ -131,3 +165,10 @@ O capítulo 6 avisava 10 e 2 minutos só com o laço aberto e descartava a reuni
 ## Manutenção
 
 Ao fechar capítulo: atualize este arquivo, link o relatório em `cursror-dev/execucoes/`, não versionar áudio, pesos nem credenciais.
+## Conversa natural e clima — 07/12/2026
+
+Sobre `223fe5d`, implementado capítulo de organização do contexto, tom de conversa, limpeza da sessão encerrada e previsão real de hoje/amanhã pela Open-Meteo. Sem cidade, pergunta; `MOAH_WEATHER_CITY` é opcional. Histórico corporativo não é enviado ao serviço de clima. A evidência vale por 15 minutos. Conversa sobre corrida usa a previsão recente no contexto do modelo. Não há prova no Debian/JBL nem restauração comprovada do servidor LLM. O novo trabalho foi preparado em checkout separado e não publicado no remoto. Contrato: [produto](produto/conversa-voz.md). Execução e limites: [relatório](../cursror-dev/execucoes/2026-12-07-004-conversa-voz-contexto.md). Próximo passo: aplicar a entrega sobre a versão em uso e validar modelo por texto, depois a conversa no microfone seguindo [roteiro](operacao/conversa-voz-teste.md).
+
+## Motor local e conversa por texto — 07/12/2026
+
+Sobre `e1ef329`, o patch do modelo local foi aplicado e `bash scripts/llm/preparar-local.sh` rodou neste Debian. Ollama 0.40.21, serviço de usuário em loopback, `qwen3.5:9b` na RTX 5070 com contexto 4096 e processador 100% GPU. O config privado ganhou `llm` depois do diagnóstico real, com backup e modo 0600; Google, review, fuso e voz foram mantidos. A conversa por texto veio do modelo, pediu o que organizar, respondeu Curitiba e encerrou em “Beleza MOAH, obrigado!”. O microfone não foi exercitado. Próximo passo de Airton: `npm run moah -- voz uso`. [Preparação](operacao/modelo-local-voz.md), [roteiro](../cursror-dev/18-ativar-modelo-local-voz.md) e [relatório](../cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).

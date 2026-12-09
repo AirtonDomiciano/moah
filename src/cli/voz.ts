@@ -1,21 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
-import { settleAgendaNotice, syncImexAgendaNotices } from "../application/agenda-notices.js";
-import { continueRecurringReminder, settlePendingReminder } from "../application/jobs.js";
-import { answerSpokenRequest } from "../application/day-routine.js";
-import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../application/voice-dialogue.js";
-import { VoiceSession, type VoicePorts } from "../application/voice-session.js";
+import { settleAgendaNotice, syncImexAgendaNotices } from "../application/agenda/agenda-notices.js";
+import { continueRecurringReminder, settlePendingReminder } from "../application/runtime/jobs.js";
+import { answerSpokenRequest } from "../application/agenda/day-routine.js";
+import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../application/voice/voice-dialogue.js";
+import { VoiceSession, type VoicePorts } from "../application/voice/voice-session.js";
 import { isDomain, type Domain } from "../domain/constants.js";
 import { AppError } from "../domain/errors.js";
 import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSample } from "../domain/voice.js";
-import { playbackTarget, probeHeadset } from "../infrastructure/audio-probe.js";
+import { playbackTarget, probeHeadset } from "../infrastructure/audio/audio-probe.js";
 import { loadConfig, resolveReviewSettings } from "../infrastructure/config.js";
-import { cursorReviewExecutor, cursorReviewProbe } from "../infrastructure/cursor-review.js";
-import { createLlmProvider, readApiKey } from "../infrastructure/llm/create-provider.js";
-import { resolveLlmSettings } from "../infrastructure/llm/settings.js";
+import { cursorReviewExecutor, cursorReviewProbe } from "../infrastructure/review/cursor-review.js";
+import { voiceReadiness } from "../bootstrap/voice-readiness.js";
+import { resolveVoiceModel } from "../bootstrap/voice-model.js";
 import { resolveDirs } from "../infrastructure/paths.js";
-import { validateSessions } from "../infrastructure/voice-validate.js";
-import { correctedModelPath, runVoiceScript, trainedModelPath, voiceDirectory } from "../infrastructure/wake-command.js";
+import { validateSessions } from "../infrastructure/audio/voice-validate.js";
+import { correctedModelPath, runVoiceScript, trainedModelPath, voiceDirectory } from "../infrastructure/audio/wake-command.js";
 import { one, rejectUnknown, type ParsedArgs } from "./parse-args.js";
 import { printJson } from "./present.js";
 
@@ -46,6 +46,14 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     });
     return true;
   }
+  if (action === "diagnostico" || action === "preparar") {
+    rejectUnknown(parsed.options, action === "preparar" ? ["modelo"] : []);
+    const model = one(parsed.options, "modelo");
+    const result = await voiceReadiness({ configDir: resolveDirs().configDir, env: process.env, preparar: action === "preparar", ...(model ? { modelo: model } : {}) });
+    printJson(result);
+    if (!result.pronto) throw new AppError(result.orientacao, "unavailable");
+    return true;
+  }
   if (action === "pedido") {
     rejectUnknown(parsed.options, ["texto", "dominio", "dialogo"]);
     const texto = one(parsed.options, "texto");
@@ -62,6 +70,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     }
     const dirs = resolveDirs();
     const config = loadConfig(dirs.configDir);
+    const modelo = resolveVoiceModel(config.llm, process.env);
     const voiceContext = { dataDir: dirs.dataDir, timeZone: config.timezone, now: () => new Date() };
     if (dialogo === null) {
       printJson(
@@ -70,7 +79,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
           domain: dominioRaw,
           text: texto,
           google: config.google,
-          provider: voiceProvider(config.llm),
+          provider: modelo.provider,
           yogurt: config.yogurt,
         }),
       );
@@ -83,7 +92,9 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       text: texto,
       state: readDialogueFile(dialogo),
       google: config.google,
-      provider: voiceProvider(config.llm),
+      provider: modelo.provider,
+      modeloFalha: modelo.falha,
+      cidadeClima: process.env.MOAH_WEATHER_CITY ?? null,
       yogurt: config.yogurt,
       review: {
         probe: cursorReviewProbe(reviewSettings),
@@ -132,7 +143,14 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
   if (action === "uso") {
     rejectUnknown(parsed.options, ["microfone", "dominio"]);
     const microfone = one(parsed.options, "microfone");
+    if (microfone !== null) microphoneSelection(microfone);
     const dominio = voiceDomain(one(parsed.options, "dominio"));
+    const readiness = await voiceReadiness({ configDir: resolveDirs().configDir, env: process.env });
+    if (!readiness.pronto) {
+      process.stderr.write(`${JSON.stringify({ evento: "preparo_voz", ...readiness })}\n`);
+      throw new AppError(readiness.orientacao, "unavailable");
+    }
+    process.stderr.write(`${JSON.stringify({ evento: "preparo_voz", pronto: true, provedor: readiness.provedor, modelo: readiness.modelo })}\n`);
     parsed.options = new Map([
       ["habilitar", ["sim"]],
       ["limiar", ["0.5"]],
@@ -370,18 +388,6 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     "Uso: moah voz estado|pedido|simular|hardware|uso|ouvir|lembrete|aviso|avisos|escutar|coletar|validar.",
     "validation",
   );
-}
-
-function voiceProvider(llm: ReturnType<typeof loadConfig>["llm"]) {
-  try {
-    const settings = resolveLlmSettings(llm, process.env, null);
-    if (settings.provider === "simulator") {
-      return null;
-    }
-    return createLlmProvider(settings, readApiKey(process.env));
-  } catch {
-    return null;
-  }
 }
 
 function normalizarSessao(valor: string): string {

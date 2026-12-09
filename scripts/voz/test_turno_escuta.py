@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import tempfile
 import time
 import wave
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import numpy as np
@@ -240,7 +241,7 @@ def _cenario_console_enxuto() -> None:
     assert any(linha.startswith("resultado=") and "hora" in linha for linha in saida.splitlines())
     assert "pedido motivo=" not in saida and "diagnostico stt" not in saida
     assert not any(linha.startswith("{") for linha in saida.splitlines())
-    assert falas[0] == "Estou aqui." and "hora" in falas[-1]
+    assert falas[0] == "Opa, Airton! Pode falar." and "hora" in falas[-1]
     assert stt.chamadas == 1
 
 
@@ -263,32 +264,41 @@ def _cenario_falha_devolve_espera() -> None:
 
 def _self_test() -> None:
     assert escutar._falar_etapa.__kwdefaults__ == {"transcricao": None}
+    # O turno sem modelo não pode depender do config privado: o simulador força a recusa.
+    anterior_modelo = os.environ.get("MOAH_LLM_PROVIDER")
+    os.environ["MOAH_LLM_PROVIDER"] = "simulator"
 
     fala = _quadros_fala("abre a porta")
+    seguinte = _quadros_fala("continua o assunto")
     saida, falas, stt = _rodar(
         "abre a porta",
         None,
         True,
-        quadros=[*fala, *[_mudo() for _ in range(12)]],
+        quadros=[*fala, *[_mudo() for _ in range(12)], *seguinte, *[_mudo() for _ in range(12)]],
     )
     fases = _fases(saida)
     assert fases[:4] == ["saudacao", "ouvindo", "transcrevendo", "executando"], fases
     assert "falando" in fases
+    # Sem modelo a sessão permanece aberta: a fala seguinte vira outro turno e o silêncio devolve a espera.
+    assert fases.count("ouvindo") == 3, fases
     assert fases[-1] == "aguardando", fases
-    assert "Comando não disponível." in saida
-    assert falas[0] == "Estou aqui."
-    assert falas[-1] == "Esse comando ainda não está disponível."
+    recusa = "Ainda não tenho um modelo conectado para conversar livremente."
+    assert saida.count(recusa) == 2
+    assert falas[0] == "Opa, Airton! Pode falar."
+    assert falas[1].startswith(recusa) and falas[2].startswith(recusa)
     falando = [json.loads(linha) for linha in saida.splitlines() if linha.startswith("{") and '"falando"' in linha]
-    assert falando[-1]["texto"] == "abre a porta"
-    assert "abre a porta" not in falas
-    assert stt.chamadas == 1 and "presenca=fala" in saida and "encaminhaConsulta=sim" in saida
+    # O STT simulado devolve a mesma frase; a segunda captura prova que a sessão não descartou o áudio seguinte.
+    assert [item["texto"] for item in falando] == ["abre a porta", "abre a porta"]
+    assert "abre a porta" not in falas and "continua o assunto" not in falas
+    assert stt.chamadas == 2 and "presenca=fala" in saida and "encaminhaConsulta=sim" in saida
     pedido = _pcm_stt(stt.audios[0])
     assert np.array_equal(pedido[:QUADRO], fala[0])
     assert pedido.size > len(fala) * QUADRO
+    assert stt.audios[1].size > QUADRO
 
     saida, falas, stt = _rodar("Que horas são?", None, True)
     assert _fases(saida)[-1] == "aguardando"
-    assert falas[0] == "Estou aqui."
+    assert falas[0] == "Opa, Airton! Pode falar."
     assert "hora" in falas[-1]
     assert "Que horas são?" not in falas
     assert stt.chamadas == 1
@@ -298,7 +308,7 @@ def _self_test() -> None:
     fases = _fases(saida)
     assert fases[-1] == "aguardando", fases
     assert "transcrevendo" not in fases and "executando" not in fases
-    assert falas == ["Estou aqui."]
+    assert falas == ["Opa, Airton! Pode falar."]
     assert stt.chamadas == 0
     assert "presenca=sem_fala" in _pedido_linha(saida) and "motivo=espera" in _pedido_linha(saida)
     assert "encaminhaConsulta" not in saida and "diagnostico stt" not in saida
@@ -306,12 +316,16 @@ def _self_test() -> None:
     saida, falas, stt = _rodar(None, "stt indisponível", True)
     assert _fases(saida)[-1] == "aguardando"
     assert "stt indisponível" in saida
-    assert falas == ["Estou aqui.", "Não consegui transcrever."]
+    assert falas == ["Opa, Airton! Pode falar.", "Não consegui transcrever."]
     assert stt.chamadas == 1
 
     _cenarios_da_cauda()
     _cenario_console_enxuto()
     _cenario_falha_devolve_espera()
+    if anterior_modelo is None:
+        os.environ.pop("MOAH_LLM_PROVIDER", None)
+    else:
+        os.environ["MOAH_LLM_PROVIDER"] = anterior_modelo
     print("ok")
 
 
@@ -334,7 +348,7 @@ def _cenarios_da_cauda() -> None:
     assert "motivo=espera" in _pedido_linha(saida), _pedido_linha(saida)
     assert "presenca=sem_fala" in saida
     assert stt.chamadas == 0 and "executando" not in _fases(saida)
-    assert falas == ["Estou aqui."]
+    assert falas == ["Opa, Airton! Pode falar."]
     assert "Legenda indevida" not in saida
 
     # Ruído ao vivo, sem fala: o pico não encerra no silêncio curto nem chama o STT.
@@ -350,7 +364,7 @@ def _cenarios_da_cauda() -> None:
         pausa_s=pausa,
     )
     assert "motivo=espera" in _pedido_linha(saida), _pedido_linha(saida)
-    assert stt.chamadas == 0 and falas == ["Estou aqui."]
+    assert stt.chamadas == 0 and falas == ["Opa, Airton! Pode falar."]
 
     # Pergunta depois da saudação, com demora maior que o silêncio e menor que a espera.
     pergunta = _quadros_fala("que horas são")
@@ -416,6 +430,54 @@ def _dominio_do_pedido() -> None:
     assert chamadas[1][chamadas[1].index("--dominio") + 1] == "pessoal"
 
 
+def _diagnostico_no_processo_principal() -> None:
+    import pedido_cli
+
+    anterior_diag = os.environ.get("MOAH_DIALOGUE_DIAGNOSTICS")
+    anterior_modelo = os.environ.get("MOAH_LLM_PROVIDER")
+    os.environ["MOAH_DIALOGUE_DIAGNOSTICS"] = "1"
+    os.environ["MOAH_LLM_PROVIDER"] = "openai-compatible"
+    vistos: dict[str, object] = {}
+
+    def run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        vistos["env"] = kwargs.get("env")
+        stderr = "\n".join(
+            [
+                '{"evento":"dialogo","origem":"modelo","decisao":"resposta","provedor":"openai-compatible","modelo":"local","duracaoMs":12,"etapa":"inferencia","categoria":null,"mensagem":"Boa!"}',
+                "falha interna",
+            ]
+        )
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"terminal":"ok","speak":"Que bom.","conversa":"aberta"}', stderr=stderr)
+
+    original = pedido_cli.subprocess.run
+    pedido_cli.subprocess.run = run
+    buffer = io.StringIO()
+    try:
+        with redirect_stderr(buffer):
+            fala, erro, encerrar = pedido_cli.consultar_pedido("Boa!", "pessoal", Path("/tmp/moah-dialogo-teste.json"))
+    finally:
+        pedido_cli.subprocess.run = original
+        if anterior_diag is None:
+            os.environ.pop("MOAH_DIALOGUE_DIAGNOSTICS", None)
+        else:
+            os.environ["MOAH_DIALOGUE_DIAGNOSTICS"] = anterior_diag
+        if anterior_modelo is None:
+            os.environ.pop("MOAH_LLM_PROVIDER", None)
+        else:
+            os.environ["MOAH_LLM_PROVIDER"] = anterior_modelo
+    assert fala == "Que bom." and erro is None and encerrar is False
+    saida = buffer.getvalue()
+    assert '"origem": "modelo"' in saida or '"origem":"modelo"' in saida
+    assert "Boa!" not in saida
+    assert "mensagem" not in saida
+    assert "falha interna" not in saida
+    ambiente = vistos["env"]
+    assert isinstance(ambiente, dict)
+    assert ambiente["MOAH_DIALOGUE_DIAGNOSTICS"] == "1"
+    assert ambiente["MOAH_LLM_PROVIDER"] == "openai-compatible"
+
+
 if __name__ == "__main__":
     _self_test()
     _dominio_do_pedido()
+    _diagnostico_no_processo_principal()

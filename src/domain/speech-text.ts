@@ -92,7 +92,7 @@ export function normalizeUtterance(text: string): string {
 }
 
 export function stripWake(norm: string): string {
-  return norm.replace(/^(?:moah|moa)\s+/, "").trim();
+  return norm.replace(/^(?:moah|moa)(?:\s+|$)/, "").trim();
 }
 
 export function extractWorkItemIds(norm: string): string[] {

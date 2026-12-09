@@ -1,0 +1,40 @@
+# Diálogo contextual
+
+O MOAH é assistente geral de Airton. Imex, Aluai e inglês são os primeiros registros do catálogo, não uma lista fixa. Um contexto novo entra com identificador, descrição, fonte de memória, capacidades e domínios permitidos. O prompt central não cita esses nomes e não ganha um condicional por contexto.
+
+As etapas responder, esclarecer, recuperar, usar ferramenta e propor ação podem ocorrer em sequência. O modelo recebe o catálogo, sem o conteúdo da memória. O código lê cada fonte pedida cuja permissão inclui a sessão. Contextos diferentes podem ser combinados quando cada um está autorizado. Uma fonte recusada não apaga as demais e o conteúdo recusado não entra na resposta. Contexto desconhecido não é cadastrado. Ferramenta ausente não é criada. A confirmação segue o campo da ferramenta, não uma confirmação universal.
+
+Pesquisa na internet continua indisponível.
+
+Pesquisa na internet não está implementada. Fato atual, como estreia ou lançamento, recebe a limitação e nenhuma data inventada. A pergunta pública não leva histórico, US nem proposta da conversa anterior para o modelo. Dados de Imex ou Aluai só são lidos na sessão daquele domínio. O contexto de inglês ainda não tem memória ligada.
+
+Implementação anterior, de 07/12/2026: o modelo configurado recebe o recorte do turno e devolve JSON. O runtime valida a decisão. Não há execução de ferramentas arbitrárias.
+
+Ferramentas já existentes: relógio, agenda hoje/amanhã, pendências, checkpoint, resumo por data, criação de lembrete e review Imex. Assunto fora dessa lista pode ser respondido pelo modelo. Este capítulo não adiciona pesquisa na internet nem a memória de inglês. Review proposto pelo modelo exige confirmação do pedido exato; o lembrete segue a política allow vigente, com parâmetros validados pelo executor. A pergunta de esclarecimento e sua resposta ficam no histórico. Recusas e mudanças de assunto substituem a proposta, sem executá-la.
+
+Respostas explicativas não disparam ferramentas. Resultado anterior é incluído no histórico; o modelo recebe instrução para não afirmar execução sem evidência. Essa instrução não garante precisão factual do modelo.
+
+Ollama/servidor compatível já configurado é reutilizado, sem alterar modelo nem baixar pesos. O provedor simulator não ativa inferência real. Configurar llm.provider=openai-compatible, baseUrl e model conforme o servidor existente; usar somente o endpoint local desejado. GPU/offload dependem do servidor, não deste roteador. Não houve acesso à RTX nem ao microfone nesta implementação.
+
+Validação por texto preservando sessão:
+
+```bash
+npm run build
+npm run moah -- voz pedido --dominio imex --dialogo /tmp/moah-dialogo-teste.json --texto 'Me explica uma API'
+npm run moah -- voz pedido --dominio imex --dialogo /tmp/moah-dialogo-teste.json --texto 'Dá um exemplo'
+npm run moah -- voz uso --dominio imex
+```
+
+O arquivo de teste contém conversa: não versionar e excluir após o teste. A conversa geral da CLI sem --dialogo mantém o caminho anterior; esta camada é compartilhada pelos turnos de voz e texto com sessão.
+
+Limites: não há benchmark do modelo real; consultas ao Yogurt continuam disponíveis pelo caminho determinístico, mas não foram incluídas no catálogo semântico inicial. Correções de lembretes existentes e outros comandos específicos mantêm seus parsers; não há garantia de cobertura geral. Sem modelo disponível os comandos reconhecidos continuam determinísticos e a sessão de voz segue. O perfil voz uso exige modelo validado antes de abrir a captura. Se houver falha durante o diálogo, a sessão preserva contexto e permite nova tentativa pelo próximo pedido. Precisão e latência reais precisam ser medidas na máquina de Airton.
+
+## Encerramento e diagnóstico
+
+O contrato agora admite end para despedidas contextuais, limpando a sessão após a resposta. O fluxo de review existente em da5f187 é preservado. Diagnóstico opcional: MOAH_DIALOGUE_DIAGNOSTICS=1 npm run moah -- voz uso --dominio imex. A saída stderr informa origem, decisão, provedor, modelo e duração; não imprime mensagens, endpoint, credenciais nem detalhes internos de erro. Falhas distinguem configuração, ausência do provedor, inferência e contrato inválido. Origem determinística com provedor nulo indica ausência de modelo ativo nessa chamada, não prova de GPU. Verificar a GPU no servidor local continua sendo validação externa.
+
+## Conversa de voz e previsão
+
+A montagem do contexto foi separada em `dialogue-context.ts`, com identidade, data/fuso, capacidades e evidência recente. Clima é uma capacidade própria de leitura pública, não pesquisa geral na web. Consulte o [contrato de produto](../produto/conversa-voz.md) e o [roteiro de teste](conversa-voz-teste.md).
+
+Preparação do runtime, configuração e diagnóstico: [motor local de voz](modelo-local-voz.md).

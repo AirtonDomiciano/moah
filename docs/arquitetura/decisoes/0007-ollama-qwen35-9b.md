@@ -34,3 +34,7 @@ O adaptador já fala `{baseUrl}/chat/completions` com ferramentas. A documentaç
 ## Consequências
 
 O arquivo comprimido do Ollama v0.40.13 mede 1,42 GiB. Somado ao pacote de 7,6 GB, o download previsto fica em torno de 9 GB. Os dois volumes têm espaço. Nada disso foi baixado nesta decisão. A instalação do binário pede escrita em `/usr` e não deve trocar o driver. A medição de tempo, RAM e VRAM só existe depois da autorização e da execução real.
+
+## Atualização de 07/12/2026 — diagnóstico de voz
+
+O levantamento atual fornecido por Airton confirma que o motor e os pesos continuam ausentes. Airton solicitou fazer todo o processo funcionar, priorizando esse bloqueio. Foi preparado um roteiro executável de instalação local e validação pelo cliente da voz. Estado: preparação de código e roteiro, sem instalação comprovada no Debian nesta análise. A versão v0.40.13 permanece a referência histórica; o novo roteiro usa o pacote estável oficial disponível no momento da execução e deve registrar a versão observada. A instalação proposta agora é no usuário, com serviço de usuário restrito ao loopback; não altera driver nem exige reconfigurar /usr. Ver [operação](../../operacao/modelo-local-voz.md).

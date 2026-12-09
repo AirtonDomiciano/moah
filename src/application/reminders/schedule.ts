@@ -7,7 +7,7 @@ import {
   updatePendingLocalReminder,
   type JobContext,
   type JobRow,
-} from "../jobs.js";
+} from "../runtime/jobs.js";
 import { processSessionReminders, type SessionReminder, type SessionReminderStore } from "./session.js";
 
 export const REMINDER_JOB_KIND = "lembrete_local";

@@ -175,7 +175,7 @@ def conduzir_pedido(
         pipeline_ponto("saudacao_inicio", imprimir=imprimir_pipeline, destino=destino)
         entrar("saudacao")
         t_saudacao = time.perf_counter()
-        erro_saudacao = falar_seguro(destino, "Estou aqui.")
+        erro_saudacao = falar_seguro(destino, "Opa, Airton! Pode falar.")
         tempos["saudacaoMs"] = ms_desde(t_saudacao)
         if erro_saudacao is not None:
             _aviso(f"Falha na saudação: {erro_saudacao}")

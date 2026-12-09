@@ -28,4 +28,4 @@ Voltar a exigir o nome a cada frase foi o comportamento anterior. Um teto fixo d
 
 ## Consequências
 
-`moah voz uso` espera cerca de 30 s sem fala antes de voltar ao nome, e não diz “Não ouvi o pedido.” nesse caso. Texto ouvido de verdade e transcrição vazia ainda recebem essa frase, e a sessão continua. `--pedido` deixa de cortar a fala. A troca de entrada no meio do turno ainda descarta o áudio incompleto e encerra a sessão temporária. A prova no headset não foi feita.
+`moah voz uso` espera cerca de 30 s sem fala antes de voltar ao nome, e não diz “Não ouvi o pedido.” nesse caso. Texto ouvido de verdade e transcrição vazia ainda recebem essa frase, e a sessão continua. Fala que dependia do modelo e recebeu falha de provedor, configuração ou inferência encerra a sessão depois da frase de erro e volta a esperar o nome. Comando determinístico, como o relógio, continua a sessão mesmo sem modelo. `--pedido` deixa de cortar a fala. A troca de entrada no meio do turno ainda descarta o áudio incompleto e encerra a sessão temporária. A prova no headset não foi feita.

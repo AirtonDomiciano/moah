@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { claimNext, continueRecurringReminder, enqueueJob, listJobsByKind, settlePendingReminder } from "../src/application/jobs.js";
+import { claimNext, continueRecurringReminder, enqueueJob, listJobsByKind, settlePendingReminder } from "../src/application/runtime/jobs.js";
 import {
   nextDueLocalReminder,
   processSessionReminders,
   REMINDER_PERSISTED_WARNING,
   REMINDER_RECURRING_WARNING,
 } from "../src/application/reminders/index.js";
-import { handleVoiceRequest } from "../src/application/voice-request.js";
+import { handleVoiceRequest } from "../src/application/voice/voice-request.js";
 import { cliWorkspace, runCli } from "./helpers.js";
 
 test("lembrete permanece na fila depois que a memória da sessão some", () => {

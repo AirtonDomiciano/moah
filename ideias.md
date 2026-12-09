@@ -284,6 +284,15 @@ Data: 03/11/2026. Origem: proposta técnica depois da prova de hardware. Respons
 - **Comportamento:** “MOAH” abre a sessão. Os turnos seguintes não repetem o nome. O contexto temporário guarda assunto, US, pergunta e ações já encaminhadas, e sai ao encerrar. Trinta segundos contínuos sem fala do usuário, só na espera, voltam à palavra de ativação sem aviso. A pausa entre palavras continua no silêncio curto. “Obrigado, era isso.” e as outras despedidas fecham com “Até depois.” Uma pergunta sobre encerrar não fecha. “Obrigado, agora revisa outra US” continua.
 - **Aceite observável:** `npm test` e `python3 scripts/voz/test_sessao_conversa.py` no Python do runtime de voz. No Debian, o roteiro falado de [voz](docs/operacao/voz.md). Relato: [2026-12-04-001](cursror-dev/execucoes/2026-12-04-001-conversa-continua.md). Decisão: [ADR 0023](docs/arquitetura/decisoes/0023-conversa-de-voz-continua.md).
 
+## MOAH-048 — Assistente geral com contextos especializados
+
+- **Data:** 07/12/2026.
+- **Origem:** pedido explícito de Airton.
+- **Estado:** implementado no teste automático. Pesquisa na internet e memória de inglês não existem. Modelo real e microfone não validados.
+- **Responsabilidade:** interpretação de cada turno. Imex, Aluai e inglês não limitam os assuntos.
+- **Comportamento:** contextos e ferramentas vêm de catálogos. Imex, Aluai e inglês são registros iniciais. Um pedido pode recuperar memória, usar ferramenta e responder em sequência. Contexto ou ferramenta sugeridos pelo modelo não são criados. A confirmação segue a política da ferramenta.
+- **Aceite observável:** `node --test dist/tests/contextual-dialogue.test.js`. Decisão operacional: [diálogo contextual](docs/operacao/dialogo-contextual.md).
+
 ## MOAH-047 — Interpretação de fala incerta
 
 - **Data:** 07/12/2026.
@@ -293,3 +302,15 @@ Data: 03/11/2026. Origem: proposta técnica depois da prova de hardware. Respons
 - **Comportamento:** pedido explícito segue direto. Fala provável, com palavra incerta, pergunta com a US já entendida e espera confirmação. “Sim”, “isso” e “pode fazer” confirmam. Correção de número atualiza a US. Recusa e resposta ambígua não encaminham. Mudança de assunto abandona a proposta. Sem ação sustentada, a pergunta não inventa review.
 - **Aceite observável:** `npm test` cobre variações de transcrição, confirmação curta, correção, recusa, ambiguidade e mudança de assunto, com executor simulado. Relato: [2026-12-07-001](cursror-dev/execucoes/2026-12-07-001-interpretacao-da-fala.md). Decisão: [ADR 0024](docs/arquitetura/decisoes/0024-interpretacao-da-fala.md).
 
+
+## Conversa de voz natural — pedido de 07/12/2026
+
+Origem: pedido explícito de Airton nesta conversa. Responsabilidade: MOAH mantém contexto temporário e executa consultas por capacidades verificadas; desenvolvimento prepara código/testes e Airton valida no Debian. Estado: implementação do capítulo e testes automáticos, com prova no modelo e microfones reais pendente. Aceite: nome → pergunta de clima → comentário sobre corrida → continuação → despedida. [Contrato](docs/produto/conversa-voz.md), [roteiro](docs/operacao/conversa-voz-teste.md) e [evidência](cursror-dev/execucoes/2026-12-07-004-conversa-voz-contexto.md). Não declara conclusão do processo de voz completo.
+
+## Organização arquitetural — 07/12/2026
+
+Origem: pedido explícito de Airton para avaliar e aplicar Clean, SOLID, DDD e Hexagonal. Responsabilidade: engenharia do MOAH. Estado: capítulo de organização implementado; migração completa das dependências permanece planejada. [Issue 11](https://github.com/AirtonDomiciano/moah/issues/11), [ADR 0025](docs/arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md) e [mapa com próximos recortes](docs/arquitetura/estrutura/README.md).
+
+## Preparar o motor real da conversa — 07/12/2026
+
+Pedido explícito: fazer funcionar a conversa e priorizar a indisponibilidade. Levantamento de Airton: runtime, pesos e configuração ausentes. Responsabilidades: instalação local no Debian; o runtime verifica o contrato antes da voz; Airton valida o áudio. Estado: Ollama 0.40.21 e `qwen3.5:9b` instalados neste Debian, diagnóstico real aprovado e conversa por texto exercitada. A prova no JBL e na câmera continua pendente. Sem nuvem, troca de driver ou retreino acústico. [Execução](cursror-dev/18-ativar-modelo-local-voz.md), [operação](docs/operacao/modelo-local-voz.md), [evidência](cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).
