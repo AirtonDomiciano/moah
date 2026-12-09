@@ -5,13 +5,13 @@ import type { LlmSettings } from "../infrastructure/llm/settings.js";
 import { resolveLlmSettings } from "../infrastructure/llm/settings.js";
 import { createLlmProvider, readApiKey } from "../infrastructure/llm/create-provider.js";
 
-export function resolveVoiceModel(fileSettings: Partial<LlmSettings>, env: NodeJS.ProcessEnv): VoiceModelResolution {
+export function resolveVoiceModel(fileSettings: Partial<LlmSettings>, env: NodeJS.ProcessEnv, fetchImpl?: typeof fetch): VoiceModelResolution {
   try {
     const settings = resolveLlmSettings(fileSettings, env, null);
     if (settings.provider === "simulator") {
       return { provider: null, falha: { etapa: "provedor", categoria: "modelo_indisponivel" } };
     }
-    return { provider: createLlmProvider(settings, readApiKey(env)), falha: null };
+    return { provider: createLlmProvider(settings, readApiKey(env), fetchImpl), falha: null };
   } catch {
     return { provider: null, falha: { etapa: "configuracao", categoria: "configuracao_invalida" } };
   }

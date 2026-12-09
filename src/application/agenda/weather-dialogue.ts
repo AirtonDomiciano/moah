@@ -11,7 +11,8 @@ export interface WeatherSnapshot {
 
 export function asksWeather(norm: string): boolean {
   return /\b(clima|previsao do tempo|vai chover|chance de chuva|tempo hoje|tempo amanha|temperatura hoje)\b/.test(norm)
-    && !/^(o que e|como funciona|me explica|explique)\b/.test(norm);
+    && !/^(o que|como|me explica|explique)\b/.test(norm)
+    && !/\b(nao|sem)\b/.test(norm);
 }
 
 export function parseWeatherSnapshot(value: unknown): WeatherSnapshot | null {

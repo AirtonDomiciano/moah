@@ -7,7 +7,7 @@ Organização aplicada em 07/12/2026, sobre `cae043a`. Decisão: [ADR 0025](../d
 | Quero trabalhar em… | Onde procurar | Entrada principal |
 | --- | --- | --- |
 | Comandos e argumentos | `src/cli/` | `main.ts`, `run.ts`, `voz.ts` |
-| Montagem do provedor de voz | `src/bootstrap/` | `voice-model.ts` |
+| Montagem e preparo do provedor de voz | `src/bootstrap/` | `voice-model.ts`, `voice-readiness.ts` |
 | Regras e contratos compartilhados | `src/domain/` | `policy.ts`, `voice.ts`, `llm.ts`, `types.ts` |
 | Conversa, identidade e contextos | `src/application/conversation/` | `converse.ts`, `dialogue-context.ts`, `context-catalog.ts` |
 | Sessão e pedidos de voz | `src/application/voice/` | `voice-dialogue.ts`, `voice-request.ts`, `voice-session.ts` |
@@ -68,3 +68,5 @@ Os documentos a seguir descrevem contratos e evolução; não substituem o mapa 
 - [Ações e especialistas](acoes-agentes.md)
 - [Rotina e interface](rotina-interface.md)
 - [Operação](operacao.md)
+
+Preparação do runtime local: `scripts/llm/preparar-local.sh`; composição/verificação em `src/bootstrap/voice-readiness.ts`; descoberta e gravação atômica de configuração em `src/infrastructure/llm/local-runtime.ts`. Os limites arquiteturais não ganharam exceções nesta entrega.

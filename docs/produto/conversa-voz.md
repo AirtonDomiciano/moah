@@ -41,3 +41,7 @@ Memória durável e dados especializados continuam separados do contexto tempor�
 - A origem da indisponibilidade do servidor e das transcrições estranhas no Debian ainda precisa de diagnóstico naquela máquina. Uma correção no contexto não comprova restauração desse serviço.
 
 Roteiro operacional: [conversa de voz](../operacao/conversa-voz-teste.md).
+
+## Pré-requisito do motor
+
+O perfil de uso diário só abre a escuta após uma chamada pelo modelo real atender ao contrato de diálogo. A ausência confirmada de runtime no Debian precisa ser resolvida com a [preparação local](../operacao/modelo-local-voz.md); perguntas de esclarecimento livres dependem desse motor. Falhas durante uma sessão preservam o contexto e não fingem que uma pergunta compreensível ficou ambígua.

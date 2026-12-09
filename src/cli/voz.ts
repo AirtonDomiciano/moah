@@ -11,6 +11,7 @@ import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSam
 import { playbackTarget, probeHeadset } from "../infrastructure/audio/audio-probe.js";
 import { loadConfig, resolveReviewSettings } from "../infrastructure/config.js";
 import { cursorReviewExecutor, cursorReviewProbe } from "../infrastructure/review/cursor-review.js";
+import { voiceReadiness } from "../bootstrap/voice-readiness.js";
 import { resolveVoiceModel } from "../bootstrap/voice-model.js";
 import { resolveDirs } from "../infrastructure/paths.js";
 import { validateSessions } from "../infrastructure/audio/voice-validate.js";
@@ -43,6 +44,14 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
         ? "A escuta usa o modelo experimental. Ele não está confirmado. A coleta nova ainda não substitui as oito tomadas, e os resultados já vistos não serão o teste final."
         : "O microfone só abre depois de uma habilitação explícita e de um detector de MOAH validado no hardware.",
     });
+    return true;
+  }
+  if (action === "diagnostico" || action === "preparar") {
+    rejectUnknown(parsed.options, action === "preparar" ? ["modelo"] : []);
+    const model = one(parsed.options, "modelo");
+    const result = await voiceReadiness({ configDir: resolveDirs().configDir, env: process.env, preparar: action === "preparar", ...(model ? { modelo: model } : {}) });
+    printJson(result);
+    if (!result.pronto) throw new AppError(result.orientacao, "unavailable");
     return true;
   }
   if (action === "pedido") {
@@ -134,7 +143,14 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
   if (action === "uso") {
     rejectUnknown(parsed.options, ["microfone", "dominio"]);
     const microfone = one(parsed.options, "microfone");
+    if (microfone !== null) microphoneSelection(microfone);
     const dominio = voiceDomain(one(parsed.options, "dominio"));
+    const readiness = await voiceReadiness({ configDir: resolveDirs().configDir, env: process.env });
+    if (!readiness.pronto) {
+      process.stderr.write(`${JSON.stringify({ evento: "preparo_voz", ...readiness })}\n`);
+      throw new AppError(readiness.orientacao, "unavailable");
+    }
+    process.stderr.write(`${JSON.stringify({ evento: "preparo_voz", pronto: true, provedor: readiness.provedor, modelo: readiness.modelo })}\n`);
     parsed.options = new Map([
       ["habilitar", ["sim"]],
       ["limiar", ["0.5"]],

@@ -27,7 +27,7 @@ npm run moah -- voz uso --dominio imex
 
 O arquivo de teste contém conversa: não versionar e excluir após o teste. A conversa geral da CLI sem --dialogo mantém o caminho anterior; esta camada é compartilhada pelos turnos de voz e texto com sessão.
 
-Limites: não há benchmark do modelo real; consultas ao Yogurt continuam disponíveis pelo caminho determinístico, mas não foram incluídas no catálogo semântico inicial. Correções de lembretes existentes e outros comandos específicos mantêm seus parsers; não há garantia de cobertura geral. Sem modelo disponível os comandos reconhecidos continuam determinísticos e a sessão de voz segue. Pedido que só o modelo atenderia diz que ele está indisponível, ou que não respondeu, e a sessão volta a esperar o nome. Precisão e latência reais precisam ser medidas na máquina de Airton.
+Limites: não há benchmark do modelo real; consultas ao Yogurt continuam disponíveis pelo caminho determinístico, mas não foram incluídas no catálogo semântico inicial. Correções de lembretes existentes e outros comandos específicos mantêm seus parsers; não há garantia de cobertura geral. Sem modelo disponível os comandos reconhecidos continuam determinísticos e a sessão de voz segue. O perfil voz uso exige modelo validado antes de abrir a captura. Se houver falha durante o diálogo, a sessão preserva contexto e permite nova tentativa pelo próximo pedido. Precisão e latência reais precisam ser medidas na máquina de Airton.
 
 ## Encerramento e diagnóstico
 
@@ -36,3 +36,5 @@ O contrato agora admite end para despedidas contextuais, limpando a sessão apó
 ## Conversa de voz e previsão
 
 A montagem do contexto foi separada em `dialogue-context.ts`, com identidade, data/fuso, capacidades e evidência recente. Clima é uma capacidade própria de leitura pública, não pesquisa geral na web. Consulte o [contrato de produto](../produto/conversa-voz.md) e o [roteiro de teste](conversa-voz-teste.md).
+
+Preparação do runtime, configuração e diagnóstico: [motor local de voz](modelo-local-voz.md).

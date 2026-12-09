@@ -31,6 +31,8 @@ Comandos:
   moah conta google estado
   moah conta google desconectar --dominio imex
   moah voz pedido --texto <pedido> [--dominio pessoal|imex|aluai] [--dialogo <arquivo absoluto>]
+  moah voz diagnostico
+  moah voz preparar [--modelo <nome-local-instalado>]
   moah voz uso [--dominio pessoal|imex|aluai] [--microfone jbl|camera]
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
   moah voz avisos --dominio imex

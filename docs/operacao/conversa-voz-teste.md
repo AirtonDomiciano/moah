@@ -4,6 +4,10 @@ Base revisada: `223fe5d`, branch `fix/dialogo-contextual-geral`. Aplicar o patch
 
 Requer Node 22.16+ da linha 22, dependências instaladas, servidor de modelo configurado e o runtime de voz já usado no Debian.
 
+## Preparar o modelo ausente
+
+Se não há runtime/pesos/configuração, siga primeiro [preparação do motor local](modelo-local-voz.md). O perfil voz uso agora verifica o modelo antes da escuta; o simulador não passa nesse aceite.
+
 ## Primeiro, validar o modelo por texto
 
 ```bash

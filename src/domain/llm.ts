@@ -1,3 +1,5 @@
+import { AppError } from "./errors.js";
+
 export const LLM_PROVIDERS = ["simulator", "openai-compatible"] as const;
 export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
 
@@ -32,6 +34,7 @@ export interface LlmMessage {
 export interface LlmCompletionRequest {
   messages: LlmMessage[];
   tools: LlmToolDefinition[];
+  responseFormat?: "json";
   signal?: AbortSignal;
 }
 
@@ -51,4 +54,12 @@ export interface LlmProvider {
 export interface ConversationTurn {
   role: "user" | "assistant";
   content: string;
+}
+
+/** Safe machine-readable transport failure; raw responses and credentials stay out. */
+export class LlmProviderError extends AppError {
+  constructor(message: string, readonly category: "conexao" | "timeout" | "autenticacao" | "http" | "resposta_invalida" | "cancelado", readonly httpStatus?: number) {
+    super(message, category === "cancelado" ? "validation" : "unavailable");
+    this.name = "LlmProviderError";
+  }
 }

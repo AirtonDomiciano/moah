@@ -264,6 +264,9 @@ def _cenario_falha_devolve_espera() -> None:
 
 def _self_test() -> None:
     assert escutar._falar_etapa.__kwdefaults__ == {"transcricao": None}
+    # O turno sem modelo não pode depender do config privado: o simulador força a recusa.
+    anterior_modelo = os.environ.get("MOAH_LLM_PROVIDER")
+    os.environ["MOAH_LLM_PROVIDER"] = "simulator"
 
     fala = _quadros_fala("abre a porta")
     seguinte = _quadros_fala("continua o assunto")
@@ -276,18 +279,22 @@ def _self_test() -> None:
     fases = _fases(saida)
     assert fases[:4] == ["saudacao", "ouvindo", "transcrevendo", "executando"], fases
     assert "falando" in fases
-    assert fases.count("ouvindo") == 1, fases
+    # Sem modelo a sessão permanece aberta: a fala seguinte vira outro turno e o silêncio devolve a espera.
+    assert fases.count("ouvindo") == 3, fases
     assert fases[-1] == "aguardando", fases
-    assert "O modelo de linguagem está indisponível." in saida
+    recusa = "Ainda não tenho um modelo conectado para conversar livremente."
+    assert saida.count(recusa) == 2
     assert falas[0] == "Opa, Airton! Pode falar."
-    assert falas[-1] == "O modelo de linguagem está indisponível."
+    assert falas[1].startswith(recusa) and falas[2].startswith(recusa)
     falando = [json.loads(linha) for linha in saida.splitlines() if linha.startswith("{") and '"falando"' in linha]
-    assert falando[-1]["texto"] == "abre a porta"
-    assert "abre a porta" not in falas
-    assert stt.chamadas == 1 and "presenca=fala" in saida and "encaminhaConsulta=sim" in saida
+    # O STT simulado devolve a mesma frase; a segunda captura prova que a sessão não descartou o áudio seguinte.
+    assert [item["texto"] for item in falando] == ["abre a porta", "abre a porta"]
+    assert "abre a porta" not in falas and "continua o assunto" not in falas
+    assert stt.chamadas == 2 and "presenca=fala" in saida and "encaminhaConsulta=sim" in saida
     pedido = _pcm_stt(stt.audios[0])
     assert np.array_equal(pedido[:QUADRO], fala[0])
     assert pedido.size > len(fala) * QUADRO
+    assert stt.audios[1].size > QUADRO
 
     saida, falas, stt = _rodar("Que horas são?", None, True)
     assert _fases(saida)[-1] == "aguardando"
@@ -315,6 +322,10 @@ def _self_test() -> None:
     _cenarios_da_cauda()
     _cenario_console_enxuto()
     _cenario_falha_devolve_espera()
+    if anterior_modelo is None:
+        os.environ.pop("MOAH_LLM_PROVIDER", None)
+    else:
+        os.environ["MOAH_LLM_PROVIDER"] = anterior_modelo
     print("ok")
 
 

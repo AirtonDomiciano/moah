@@ -310,3 +310,7 @@ Origem: pedido explícito de Airton nesta conversa. Responsabilidade: MOAH mant�
 ## Organização arquitetural — 07/12/2026
 
 Origem: pedido explícito de Airton para avaliar e aplicar Clean, SOLID, DDD e Hexagonal. Responsabilidade: engenharia do MOAH. Estado: capítulo de organização implementado; migração completa das dependências permanece planejada. [Issue 11](https://github.com/AirtonDomiciano/moah/issues/11), [ADR 0025](docs/arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md) e [mapa com próximos recortes](docs/arquitetura/estrutura/README.md).
+
+## Preparar o motor real da conversa — 07/12/2026
+
+Pedido explícito: fazer funcionar a conversa e priorizar a indisponibilidade. Levantamento de Airton: runtime, pesos e configuração ausentes. Responsabilidades: instalação local no Debian; o runtime verifica o contrato antes da voz; Airton valida o áudio. Estado: Ollama 0.40.21 e `qwen3.5:9b` instalados neste Debian, diagnóstico real aprovado e conversa por texto exercitada. A prova no JBL e na câmera continua pendente. Sem nuvem, troca de driver ou retreino acústico. [Execução](cursror-dev/18-ativar-modelo-local-voz.md), [operação](docs/operacao/modelo-local-voz.md), [evidência](cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).

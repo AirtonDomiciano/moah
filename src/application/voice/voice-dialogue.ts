@@ -4,6 +4,7 @@ import fs from "node:fs";
 import type { Domain } from "../../domain/constants.js";
 import type { GoogleConfig, YogurtConfig } from "../../infrastructure/config.js";
 import type { YogurtCall } from "../../infrastructure/yogurt/client.js";
+import { LlmProviderError } from "../../domain/llm.js";
 import type { LlmProvider } from "../../domain/llm.js";
 import { reviewWorkItemId, type ReviewReport } from "../../domain/review.js";
 import {
@@ -78,6 +79,7 @@ export interface VoiceDialogue {
   clima?: WeatherSnapshot | null;
   aguardandoCidade?: boolean;
   diaClimaPendente?: 0 | 1;
+  falhaModelo?: string | null;
   acoes: string[];
 }
 
@@ -272,6 +274,7 @@ export async function executeDialogueTurn(input: {
     } else if (input.provider && !isClosingUtterance(normalized) && !mentionsReview(normalized) && !session.proposta) {
       try {
         const interpretation = await interpretConversation(input.provider, input.domain, session, text, input.catalogo ?? defaultContextCatalog(), input.context.now(), input.context.timeZone);
+        session.falhaModelo = null;
         trace.modelo = interpretation.modelo ?? trace.modelo;
         const applied = await applyConversation(input, session, text, normalized, interpretation);
         trace.origem = "modelo";
@@ -282,7 +285,7 @@ export async function executeDialogueTurn(input: {
       } catch (error) {
         const contrato = error instanceof DialogueContractError;
         trace.origem = "deterministico";
-        trace.categoria = contrato ? "contrato_invalido" : "falha_inferencia";
+        trace.categoria = contrato ? "contrato_invalido" : error instanceof LlmProviderError ? (error.httpStatus ? `${error.category}_${error.httpStatus}` : error.category) : "falha_inferencia";
         trace.etapa = contrato ? "contrato" : "inferencia";
         session.propostaGeral = null;
       }
@@ -291,7 +294,7 @@ export async function executeDialogueTurn(input: {
     trace.decisao = deterministic.decisao;
     return deterministic.result;
   } finally {
-    if (process.env.MOAH_DIALOGUE_DIAGNOSTICS === "1") {
+    if (process.env.MOAH_DIALOGUE_DIAGNOSTICS === "1" || trace.categoria !== null) {
       const linha = {
         evento: "dialogo",
         origem: trace.origem,
@@ -613,6 +616,7 @@ function cloneDialogue(state: VoiceDialogue): VoiceDialogue {
     clima: state.clima ? { ...state.clima } : null,
     aguardandoCidade: state.aguardandoCidade ?? false,
     diaClimaPendente: state.diaClimaPendente ?? 0,
+    falhaModelo: state.falhaModelo ?? null,
   };
 }
 
@@ -647,6 +651,7 @@ function parseDialogue(value: unknown): VoiceDialogue {
     clima: parseWeatherSnapshot(record.clima),
     aguardandoCidade: record.aguardandoCidade === true,
     diaClimaPendente: record.diaClimaPendente === 1 ? 1 : 0,
+    falhaModelo: typeof record.falhaModelo === "string" ? record.falhaModelo.slice(0, 80) : null,
     acoes: Array.isArray(record.acoes) ? record.acoes.filter((item): item is string => typeof item === "string") : [],
   };
 }
@@ -695,6 +700,7 @@ function isClosingUtterance(norm: string): boolean {
   }
   return (
     /^(obrigad[oa]|valeu) era isso$/.test(norm) ||
+    /^beleza(?: moah| moa)? obrigad[oa]$/.test(norm) ||
     /^valeu pode encerrar$/.test(norm) ||
     /^ate depois$/.test(norm) ||
     /^ate logo$/.test(norm) ||
@@ -832,7 +838,12 @@ async function runDeterministic(
       result: finish({ status: "unavailable", terminal: WEB_SEARCH_LIMIT, speak: WEB_SEARCH_LIMIT, tool: null }, decision.state, "aberta"),
     };
   }
-  if (isCapabilityQuestion(stripWake(normalizeUtterance(decision.text)))) {
+  const norm = stripWake(normalizeUtterance(decision.text));
+  if ((/(modelo de linguagem|modelo.*indisponivel|conexao.*conversa)/.test(norm) && /^(o que|oque|como|por que|porque)/.test(norm)) || (session.falhaModelo && /^(como assim|por que|porque|o que aconteceu)$/.test(norm))) {
+    const speak = "O modelo de linguagem é a parte que interpreta e responde à conversa. Ainda não consegui conectar essa parte corretamente. Isso não significa que eu não entendi sua pergunta. Por enquanto posso ajudar com horas, agenda e lembretes.";
+    return { decisao: "explicar_falha", result: finish({ status: "ok", terminal: speak, speak, tool: null }, decision.state, "aberta") };
+  }
+  if (isCapabilityQuestion(norm)) {
     const speak = catalogSpeech(input.domain);
     return {
       decisao: "resposta",
@@ -855,9 +866,10 @@ async function runDeterministic(
   }
   if (result.status === "unavailable" && result.tool === null && result.speak === VOICE_COMMAND_UNAVAILABLE_SPEECH) {
     const speak = degradationSpeech(categoria);
+    state.falhaModelo = categoria;
     return {
       decisao: "degradado",
-      result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, state, "encerrada"),
+      result: finish({ status: "unavailable", terminal: speak, speak, tool: null }, state, "aberta"),
     };
   }
   return { decisao: result.tool || result.status === "ok" ? "pedido" : "comando", result: finish(result, state, "aberta") };
@@ -1094,6 +1106,7 @@ async function interpretConversation(
 ): Promise<ConversationInterpretation> {
   const result = await provider.complete({
     tools: [],
+    responseFormat: "json",
     messages: [
       { role: "system", content: conversationPrompt() },
       ...(asksCurrentPublicFact(stripWake(normalizeUtterance(text))) ? [] : state.turns.slice(-8)).map((turn) => ({
@@ -1208,16 +1221,9 @@ export function catalogSpeech(domain: Domain, catalog: ContextCatalog = defaultC
 }
 
 function degradationSpeech(categoria: string | null): string {
-  if (categoria === "configuracao_invalida") {
-    return "A configuração do modelo está inválida.";
-  }
-  if (categoria === "falha_inferencia") {
-    return "O modelo não respondeu.";
-  }
-  if (categoria === "contrato_invalido") {
-    return "Não consegui interpretar a resposta do modelo.";
-  }
-  return "O modelo de linguagem está indisponível.";
+  if (categoria === "configuracao_invalida") return "A conexão da conversa precisa ser configurada. Enquanto isso, quer consultar as horas, sua agenda ou um lembrete?";
+  if (categoria === "modelo_indisponivel" || !categoria) return "Ainda não tenho um modelo conectado para conversar livremente. Posso ajudar com horas, agenda e lembretes. O que você precisa?";
+  return "Não consegui responder por uma falha na conexão ou na resposta da conversa. Você pode pedir para tentar novamente, ou consultar horas, agenda e lembretes.";
 }
 
 function confirmsMeaning(norm: string): boolean {
@@ -1237,7 +1243,8 @@ function whySpeech(session: VoiceDialogue): string {
 }
 
 function isCapabilityQuestion(norm: string): boolean {
-  return /^(o que voce (pode|sabe) fazer|o que voce faz|quais sao suas capacidades|me diz o que voce pode fazer|me fala o que voce pode fazer)$/.test(norm);
+  norm = norm.replace(/^o que que\b/, "o que");
+  return /^(o que voce (pode|sabe) fazer|o que voce (faz|consegue fazer|consegue resolver|resolve)|quais sao suas capacidades|me diz o que voce pode fazer|me fala o que voce pode fazer)$/.test(norm);
 }
 
 type Canon =
@@ -1304,7 +1311,7 @@ async function weatherTurn(
   const explicit = /\bem\s+([\p{L} ,.-]{2,80}?)[?!.]*$/iu.exec(text)?.[1]?.trim().replace(/\s+(hoje|amanh[ãa])$/iu, "");
   const bareCity = session.aguardandoCidade ? text.trim() : null;
   const remembered = session.clima && weatherIsFresh(session.clima, input.context.now()) ? session.clima.cidadeConsulta : null;
-  const cidade = explicit ?? bareCity ?? (city?.trim() || null) ?? input.cidadeClima ?? remembered ?? null;
+  const cidade = explicit ?? bareCity ?? (city?.trim() || null) ?? remembered ?? input.cidadeClima ?? null;
   const day = /\bamanha\b/.test(normalizeUtterance(text)) ? 1 : session.aguardandoCidade ? session.diaClimaPendente ?? 0 : 0;
   session.diaClimaPendente = day;
   const response = await answerWeather({ cidade, day, now: input.context.now(), fetchImpl: input.fetchImpl ?? fetch });
@@ -1316,4 +1323,15 @@ async function weatherTurn(
   const state = pushTurn(session, text, null);
   state.assunto = "clima";
   return finish(response.result, state, "aberta");
+}
+
+/** Checks the very same dialogue prompt/parser without executing any proposed capability. */
+export async function checkDialogueProvider(provider: LlmProvider): Promise<{ pronto: boolean; categoria: string | null }> {
+  try {
+    const interpretation = await interpretConversation(provider, "pessoal", emptyDialogue(), "O que que você faz?", defaultContextCatalog(), new Date(), "America/Sao_Paulo");
+    return interpretation.etapas.length === 1 && ["responder", "esclarecer"].includes(interpretation.etapas[0]!.tipo)
+      ? { pronto: true, categoria: null } : { pronto: false, categoria: "contrato_invalido" };
+  } catch (error) {
+    return { pronto: false, categoria: error instanceof DialogueContractError ? "contrato_invalido" : error instanceof LlmProviderError ? (error.httpStatus ? `${error.category}_${error.httpStatus}` : error.category) : "falha_inferencia" };
+  }
 }
