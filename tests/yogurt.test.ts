@@ -4,7 +4,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerSpokenRequest } from "../src/application/day-routine.js";
+import { answerSpokenRequest } from "../src/application/agenda/day-routine.js";
 import { extrairReuniao } from "../src/application/yogurt/extract.js";
 import { loadConfig } from "../src/infrastructure/config.js";
 import type { YogurtCall } from "../src/infrastructure/yogurt/client.js";

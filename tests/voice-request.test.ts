@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { LOCAL_REMINDER_TOOL } from "../src/domain/policy.js";
-import { continueRecurringReminder, enqueueJob, listJobsByKind, settlePendingReminder } from "../src/application/jobs.js";
+import { continueRecurringReminder, enqueueJob, listJobsByKind, settlePendingReminder } from "../src/application/runtime/jobs.js";
 import {
   processSessionReminders,
   REMINDER_INCOMPLETE_SPEECH,
@@ -15,7 +15,7 @@ import {
   formatLocalTimeSpeech,
   handleVoiceRequest,
   VOICE_COMMAND_UNAVAILABLE_SPEECH,
-} from "../src/application/voice-request.js";
+} from "../src/application/voice/voice-request.js";
 import { loadConfig } from "../src/infrastructure/config.js";
 import { cliWorkspace, runCli } from "./helpers.js";
 

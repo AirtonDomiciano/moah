@@ -1,5 +1,7 @@
 # MOAH — agente diretor pessoal
 
+Navegação do código: [mapa por responsabilidade](docs/arquitetura/estrutura/README.md). Decisão e limites: [ADR 0025](docs/arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md).
+
 MOAH será o agente principal de Airton: organizar compromissos, preservar contexto e coordenar agentes especializados, apoiando sua entrada como Tech Leader.
 
 **Estado em 27/11/2026:** o recorte em foco é o assistente de rotina, com voz, agenda Google só leitura, lembretes locais, pendências e checkpoints. A base de código no remoto é `d518735`. A classificação, a separação entre teste automático e relato no JBL, e as lacunas estão no [ponto de retomada](docs/retomada.md).

@@ -23,10 +23,10 @@ Exemplo de aceite: chamar MOAH, perguntar se vai chover, informar a cidade se ne
 
 | Camada | Arquivo | Responsabilidade |
 | --- | --- | --- |
-| Identidade e montagem | `src/application/dialogue-context.ts` | Tom, contrato JSON, data/fuso, catálogo e evidência recente enviada ao modelo. |
-| Sessão | `src/application/voice-dialogue.ts` | Histórico limitado, esclarecimentos, propostas, resultado e encerramento. |
-| Fontes e permissões | `src/application/context-catalog.ts` | Contextos disponíveis, capacidades e domínio permitido. |
-| Previsão | `src/application/weather-dialogue.ts` | Cidade, geocodificação, previsão e validade da evidência. |
+| Identidade e montagem | `src/application/conversation/dialogue-context.ts` | Tom, contrato JSON, data/fuso, catálogo e evidência recente enviada ao modelo. |
+| Sessão | `src/application/voice/voice-dialogue.ts` | Histórico limitado, esclarecimentos, propostas, resultado e encerramento. |
+| Fontes e permissões | `src/application/conversation/context-catalog.ts` | Contextos disponíveis, capacidades e domínio permitido. |
+| Previsão | `src/application/agenda/weather-dialogue.ts` | Cidade, geocodificação, previsão e validade da evidência. |
 | Transporte de voz | `scripts/voz/turno_pedido.py` | Saudação, captura, STT, chamada da CLI e TTS. |
 
 Memória durável e dados especializados continuam separados do contexto temporário. A previsão fica no arquivo privado da sessão; não entra na memória permanente. Uma sessão nova não herda propostas nem histórico da sessão encerrada. Saída de modelo não concede permissão para ferramentas.
@@ -41,3 +41,7 @@ Memória durável e dados especializados continuam separados do contexto tempor�
 - A origem da indisponibilidade do servidor e das transcrições estranhas no Debian ainda precisa de diagnóstico naquela máquina. Uma correção no contexto não comprova restauração desse serviço.
 
 Roteiro operacional: [conversa de voz](../operacao/conversa-voz-teste.md).
+
+## Pré-requisito do motor
+
+O perfil de uso diário só abre a escuta após uma chamada pelo modelo real atender ao contrato de diálogo. A ausência confirmada de runtime no Debian precisa ser resolvida com a [preparação local](../operacao/modelo-local-voz.md); perguntas de esclarecimento livres dependem desse motor. Falhas durante uma sessão preservam o contexto e não fingem que uma pergunta compreensível ficou ambígua.

@@ -4,7 +4,7 @@ import { OpenAiCompatibleProvider } from "./openai-compatible.js";
 import type { LlmSettings } from "./settings.js";
 import { SimulatorProvider } from "./simulator.js";
 
-export function createLlmProvider(settings: LlmSettings, apiKey: string | null): LlmProvider {
+export function createLlmProvider(settings: LlmSettings, apiKey: string | null, fetchImpl?: typeof fetch): LlmProvider {
   if (settings.provider === "simulator") {
     return new SimulatorProvider();
   }
@@ -16,6 +16,7 @@ export function createLlmProvider(settings: LlmSettings, apiKey: string | null):
     model: settings.model,
     timeoutMs: settings.timeoutMs,
     apiKey,
+    ...(fetchImpl ? { fetchImpl } : {}),
   });
 }
 

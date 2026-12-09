@@ -17,7 +17,7 @@ import {
   resumeExecutor,
   revokeApproval,
   type GovernanceContext,
-} from "../application/governance.js";
+} from "../application/actions/governance.js";
 import { many, one, rejectUnknown, type ParsedArgs } from "./parse-args.js";
 import { printJson } from "./present.js";
 

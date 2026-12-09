@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extendCatalog, defaultContextCatalog, type ContextCatalog } from "../src/application/context-catalog.js";
-import { emptyDialogue, executeDialogueTurn } from "../src/application/voice-dialogue.js";
-import { resolveVoiceModel } from "../src/application/voice-model.js";
-import { VOICE_COMMAND_UNAVAILABLE_SPEECH } from "../src/application/voice-request.js";
+import { extendCatalog, defaultContextCatalog, type ContextCatalog } from "../src/application/conversation/context-catalog.js";
+import { emptyDialogue, executeDialogueTurn, SESSION_FAREWELL } from "../src/application/voice/voice-dialogue.js";
+import { resolveVoiceModel } from "../src/bootstrap/voice-model.js";
+import { VOICE_COMMAND_UNAVAILABLE_SPEECH } from "../src/application/voice/voice-request.js";
 import type { LlmProvider, LlmCompletionRequest } from "../src/domain/llm.js";
 import { cliWorkspace } from "./helpers.js";
 
@@ -234,8 +234,8 @@ test("sem modelo a conversa não vira comando indisponível e o relógio continu
   }) as typeof process.stderr.write;
   try {
     const reaction = await executeDialogueTurn({ ...base, state: emptyDialogue(), text: "Boa!" });
-    assert.equal(reaction.speak, "O modelo de linguagem está indisponível.");
-    assert.equal(reaction.conversa, "encerrada");
+    assert.match(reaction.speak ?? "", /Ainda não tenho um modelo conectado/);
+    assert.equal(reaction.conversa, "aberta");
     assert.notEqual(reaction.speak, VOICE_COMMAND_UNAVAILABLE_SPEECH);
     const capable = await executeDialogueTurn({ ...base, state: reaction.dialogo, text: "O que você pode fazer?" });
     assert.match(capable.speak ?? "", /code review/);
@@ -289,8 +289,8 @@ test("falha de inferência preserva o relógio e o diagnóstico não traz a fala
       state: clock.dialogo,
       text: "Boa!",
     });
-    assert.equal(lost.speak, "O modelo não respondeu.");
-    assert.equal(lost.conversa, "encerrada");
+    assert.match(lost.speak ?? "", /falha na conexão ou na resposta/);
+    assert.equal(lost.conversa, "aberta");
     const joined = chunks.join("");
     assert.match(joined, /"categoria":"falha_inferencia"/);
     assert.match(joined, /"etapa":"inferencia"/);
@@ -552,6 +552,37 @@ test("fontes de contextos diferentes se combinam quando cada permissão autoriza
   } finally {
     process.stderr.write = original;
     delete process.env.MOAH_DIALOGUE_DIAGNOSTICS;
+    workspace.cleanup();
+  }
+});
+
+test("beleza MOAH obrigado encerra sem deixar o modelo manter a sessão", async () => {
+  const workspace = cliWorkspace();
+  let calls = 0;
+  const provider: LlmProvider = {
+    id: "openai-compatible",
+    model: "fixture",
+    async complete() {
+      calls += 1;
+      return { provider: "openai-compatible", model: "fixture", content: '{"etapas":[{"tipo":"responder","texto":"Tem mais alguma coisa hoje?"}]}', toolCalls: [] };
+    },
+  };
+  const base = {
+    context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date("2026-12-07T18:00:00.000Z") },
+    domain: "pessoal" as const,
+    google: { clientId: null, clientSecret: null, calendarios: {} },
+    provider,
+  };
+  try {
+    const end = await executeDialogueTurn({ ...base, state: emptyDialogue(), text: "Beleza MOAH, obrigado!" });
+    assert.equal(end.conversa, "encerrada");
+    assert.equal(end.speak, SESSION_FAREWELL);
+    assert.deepEqual(end.dialogo, emptyDialogue());
+    assert.equal(calls, 0);
+    const continued = await executeDialogueTurn({ ...base, state: emptyDialogue(), text: "Beleza MOAH, obrigado, mas me explica outra coisa." });
+    assert.equal(continued.conversa, "aberta");
+    assert.equal(calls, 1);
+  } finally {
     workspace.cleanup();
   }
 });

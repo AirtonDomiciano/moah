@@ -108,10 +108,10 @@ def _linhas_diagnostico(stderr: str) -> list[str]:
 
 
 def _publicar_diagnostico(stderr: str) -> None:
-    if os.environ.get("MOAH_DIALOGUE_DIAGNOSTICS") != "1":
-        return
     for linha in _linhas_diagnostico(stderr):
-        print(linha, file=sys.stderr, flush=True)
+        # Falhas precisam chegar ao operador mesmo no console diário.
+        if os.environ.get("MOAH_DIALOGUE_DIAGNOSTICS") == "1" or json.loads(linha).get("categoria"):
+            print(linha, file=sys.stderr, flush=True)
 
 
 def _erro_sem_diagnostico(stderr: str) -> str:

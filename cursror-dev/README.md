@@ -57,3 +57,5 @@ Os prompts 02, 04, 05, 06, 07, 08 e 09 foram refinados para a visão atual. Laun
 - Ideias e contexto: ../ideias.md e ../docs/produto/historico.md.
 
 Identificar cada prompt por número, versão, data, escopo e estado. Registrar execução real com commit de origem e resultados; não marcar “executado” só porque o arquivo foi publicado. Não renomear esta pasta nem duplicar prompts em outro catálogo.
+
+[18 — Ativar o modelo local da conversa de voz](18-ativar-modelo-local-voz.md), 07/12/2026: executado neste Debian sobre `e1ef329`. Ollama 0.40.21 e `qwen3.5:9b` responderam na RTX 5070; a conversa por texto foi validada. O microfone continua pendente do relato de Airton. Relatório: [2026-12-07-006](execucoes/2026-12-07-006-modelo-local-voz.md).

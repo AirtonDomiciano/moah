@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerWeather, weatherIsFresh } from "../src/application/weather-dialogue.js";
-import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../src/application/voice-dialogue.js";
+import { answerWeather, weatherIsFresh } from "../src/application/agenda/weather-dialogue.js";
+import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../src/application/voice/voice-dialogue.js";
 import type { LlmProvider, LlmCompletionRequest } from "../src/domain/llm.js";
 import { cliWorkspace } from "./helpers.js";
 import path from "node:path";
@@ -118,4 +118,26 @@ test("cidade exata não fica presa em esclarecimento por um aeroporto de nome pa
   assert.equal(response.needsCity, false);
   assert.equal(response.result.tool, "consultar_clima");
   assert.equal(urls.length, 2);
+});
+
+test("negação de clima passa pela conversa sem disparar consulta", async () => {
+  const w = cliWorkspace(); let fetches = 0;
+  const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete() { return { provider: "openai-compatible", model: "fixture", content: '{"kind":"reply","text":"Tudo bem. Sobre o que você quer conversar?"}', toolCalls: [] }; } };
+  try {
+    const result = await executeDialogueTurn({ context: { dataDir: w.dataDir, timeZone: "America/Sao_Paulo", now: () => now }, domain: "pessoal", google: { clientId: null, clientSecret: null, calendarios: {} }, provider, cidadeClima: "Pato Branco, PR", fetchImpl: (async () => { fetches++; throw new Error("consulta indevida"); }) as typeof fetch, state: emptyDialogue(), text: "Não consulte o clima agora." });
+    assert.equal(result.tool, null);
+    assert.equal(fetches, 0);
+  } finally { w.cleanup(); }
+});
+
+test("continuação amanhã mantém a cidade da conversa em vez de voltar à configuração", async () => {
+  const w = cliWorkspace(); const urls: string[] = [];
+  const state = emptyDialogue();
+  state.clima = { cidade: "Curitiba, PR", cidadeConsulta: "Curitiba, PR", dia: "2026-12-07", consultadoEm: now.toISOString(), resumo: "Previsão sintética de Curitiba." };
+  const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete() { return { provider: "openai-compatible", model: "fixture", content: '{"kind":"request","action":"weather","value":""}', toolCalls: [] }; } };
+  try {
+    const result = await executeDialogueTurn({ context: { dataDir: w.dataDir, timeZone: "America/Sao_Paulo", now: () => now }, domain: "pessoal", google: { clientId: null, clientSecret: null, calendarios: {} }, provider, cidadeClima: "Pato Branco, PR", fetchImpl: weatherFetch(urls), state, text: "E amanhã?" });
+    assert.equal(new URL(urls[0]!).searchParams.get("name"), "Curitiba, PR");
+    assert.equal(result.dialogo.clima?.dia, "2026-12-08");
+  } finally { w.cleanup(); }
 });

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { answerAgendaQuestion, resolveAgendaDate, speakAgenda } from "../src/application/agenda-voice.js";
-import { civilDayUtcRange } from "../src/application/agenda-time.js";
+import { answerAgendaQuestion, resolveAgendaDate, speakAgenda } from "../src/application/agenda/agenda-voice.js";
+import { civilDayUtcRange } from "../src/application/agenda/agenda-time.js";
 import {
   authorizationUrl,
   createPkce,

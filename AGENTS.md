@@ -44,3 +44,7 @@ Consultar docs/README.md. Produto em docs/produto; arquitetura e ADRs em docs/ar
 ## Segurança por responsabilidade
 
 Consultar docs/desenvolvimento/seguranca/README.md antes de acrescentar ferramentas, conectores, captura ou escrita por IA. O modelo propõe; política e executor verificam autorização. Não ativar ferramentas novas por existir documentação. Manter conversa somente leitura até controles apropriados serem implementados. Não ampliar privilégios nem alterar política do runtime pela própria IA. Autorização explícita exata já concedida deve ser respeitada sem perguntas redundantes.
+
+## Localização e dependências do código
+
+Consultar o [mapa atual](docs/arquitetura/estrutura/README.md) antes de criar ou mover módulos. Seguir a [ADR 0025](docs/arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md). `npm test` verifica os limites arquiteturais. Não acrescentar novas dependências à lista legada para contornar uma falha; remover exceções resolvidas.
