@@ -1,6 +1,7 @@
 /** Contexto temporário de uma sessão de voz. Não é a memória persistente. */
 
 import fs from "node:fs";
+import { completenessIntent } from "../../domain/completeness.js";
 import type { Domain } from "../../domain/constants.js";
 import type { GoogleConfig, YogurtConfig } from "../../infrastructure/config.js";
 import type { YogurtCall } from "../../infrastructure/yogurt/client.js";
@@ -243,6 +244,21 @@ export async function executeDialogueTurn(input: {
   let session = cloneDialogue(input.state);
   try {
     const normalized = stripWake(normalizeUtterance(text));
+    const completeness = completenessIntent(text, session);
+    if (completeness) {
+      trace.decisao = "completude";
+      trace.etapa = "ferramenta";
+      trace.categoria = null;
+      if (input.domain !== "imex") {
+        return finish({ status: "denied", terminal: "A análise de aceite fica na sessão imex.", speak: "A análise de aceite fica na sessão imex.", tool: null }, session, "aberta");
+      }
+      session = { ...session, assunto: "aceite-us", proposta: null, propostaGeral: null, esclarecimento: null, us: completeness.us, pergunta: completeness.us ? null : "us" };
+      if (!completeness.us) {
+        const question = "Qual é o número da US que você quer conferir?";
+        return finish({ status: "ambiguous", terminal: question, speak: question, tool: null }, withAssistant(session, question), "aberta");
+      }
+      return await runReview(input, completeness.us, true, session, "completude");
+    }
     if (asksWeather(normalized) || (session.aguardandoCidade && !isClosingUtterance(normalized) && /^[\p{L} ,.-]{2,80}$/u.test(text.trim()) && !/\b(obrigad[oa]|valeu|explica|quero|nao|deixa|esquece|horas|revisar|api|amanha)\b/.test(normalized))) {
       trace.decisao = "clima";
       trace.etapa = "ferramenta";
@@ -332,8 +348,9 @@ function runReview(
   usText: string,
   repetir: boolean,
   state: VoiceDialogue,
+  objetivo?: "completude",
 ): Promise<VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue }> {
-  const key = `review:${usText}`;
+  const key = `${objetivo ?? "review"}:${usText}`;
   if (state.acoes.includes(key) && !repetir) {
     const speak = `O review da US ${usText} já foi encaminhado nesta conversa.`;
     return Promise.resolve({
@@ -383,20 +400,25 @@ function runReview(
   }
   return delegateReview({
     us,
+    ...(objetivo ? { objetivo } : {}),
     execucao: null,
     signal: new AbortController().signal,
     probe: input.review.probe,
     executor: input.review.executor,
   })
     .then((report) => {
-      const speak = speakReview(report);
+      const speak = objetivo === "completude"
+        ? report.status === "concluido"
+          ? `Análise de completude da US ${report.us}: ${report.resumo}`
+          : report.erro ?? "Não consegui verificar a completude desta US."
+        : speakReview(report);
       const next = withAssistant(state, speak);
       next.acoes = [...next.acoes, key];
       return {
         status: report.status === "concluido" ? ("ok" as const) : ("unavailable" as const),
-        terminal: speak,
+        terminal: objetivo === "completude" ? [speak, ...report.evidencias].join("\n") : speak,
         speak,
-        tool: "review_us",
+        tool: objetivo === "completude" ? "analisar_completude_us" : "review_us",
         conversa: "aberta" as const,
         dialogo: next,
       };
