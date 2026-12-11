@@ -70,3 +70,5 @@ Os documentos a seguir descrevem contratos e evolução; não substituem o mapa 
 - [Operação](operacao.md)
 
 Preparação do runtime local: `scripts/llm/preparar-local.sh`; composição/verificação em `src/bootstrap/voice-readiness.ts`; descoberta e gravação atômica de configuração em `src/infrastructure/llm/local-runtime.ts`. Os limites arquiteturais não ganharam exceções nesta entrega.
+
+Análise de completude: reconhecimento em `src/domain/completeness.ts`, orquestração no diálogo, envelope em `application/actions/review-delegation.ts` e leitura da referência privada no adaptador Cursor existente. Não cria outra dependência entre camadas. Guia: [completude](../../operacao/completude-us.md).
