@@ -18,6 +18,7 @@ export interface ReviewRequest {
   dominio: "imex";
   us: number;
   escopo: typeof REVIEW_SCOPE;
+  objetivo?: "completude";
 }
 
 export interface ReviewPullRequest {
