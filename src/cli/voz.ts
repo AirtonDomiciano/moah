@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { completenessIntent } from "../domain/completeness.js";
 import path from "node:path";
 import { settleAgendaNotice, syncImexAgendaNotices } from "../application/agenda/agenda-notices.js";
 import { continueRecurringReminder, settlePendingReminder } from "../application/runtime/jobs.js";
@@ -72,7 +73,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     const config = loadConfig(dirs.configDir);
     const modelo = resolveVoiceModel(config.llm, process.env);
     const voiceContext = { dataDir: dirs.dataDir, timeZone: config.timezone, now: () => new Date() };
-    if (dialogo === null) {
+    if (dialogo === null && !completenessIntent(texto, emptyDialogue())) {
       printJson(
         await answerSpokenRequest({
           context: voiceContext,
@@ -90,7 +91,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       context: voiceContext,
       domain: dominioRaw,
       text: texto,
-      state: readDialogueFile(dialogo),
+      state: dialogo === null ? emptyDialogue() : readDialogueFile(dialogo),
       google: config.google,
       provider: modelo.provider,
       modeloFalha: modelo.falha,
@@ -101,7 +102,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
         executor: cursorReviewExecutor(reviewSettings),
       },
     });
-    writeDialogueFile(dialogo, result.conversa === "encerrada" ? emptyDialogue() : result.dialogo);
+    if (dialogo !== null) writeDialogueFile(dialogo, result.conversa === "encerrada" ? emptyDialogue() : result.dialogo);
     printJson({
       status: result.status,
       terminal: result.terminal,
