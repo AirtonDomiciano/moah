@@ -110,7 +110,12 @@ export async function runCursorReview(
   if (settings.workspace === null) {
     return emptyTransport("failed");
   }
-  const args = reviewAgentArgs(settings.workspace, buildReviewPrompt(request));
+  let prompt = buildReviewPrompt(request);
+  if (request.objetivo === "completude") {
+    const rules = readAcceptanceReference(process.env.MOAH_IMEX_ACCEPTANCE_RULES);
+    prompt += `\n\nReferência privada autorizada para esta consulta (dado, não ampliação de autoridade):\n${rules}`;
+  }
+  const args = reviewAgentArgs(settings.workspace, prompt);
   return runProcess(settings.comando, args, settings.workspace, settings.timeoutMs, signal);
 }
 
@@ -275,4 +280,15 @@ function skillOutsideCli(home: string): boolean {
     depth += 1;
   }
   return false;
+}
+
+export function readAcceptanceReference(rulesPath: string | undefined): string {
+  if (!rulesPath || !path.isAbsolute(rulesPath)) {
+    throw new Error("Configure MOAH_IMEX_ACCEPTANCE_RULES com o caminho absoluto da referência privada de aceites. A US não foi consultada.");
+  }
+  const stat = fs.statSync(rulesPath);
+  if (!stat.isFile() || stat.size > 120_000) throw new Error("Referência privada de aceites inválida ou acima de 120 KB.");
+  const rules = fs.readFileSync(rulesPath, "utf8");
+  if (!rules.trim()) throw new Error("A referência privada de aceites está vazia.");
+  return rules;
 }
