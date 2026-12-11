@@ -172,3 +172,8 @@ Sobre `223fe5d`, implementado capítulo de organização do contexto, tom de con
 ## Motor local e conversa por texto — 07/12/2026
 
 Sobre `e1ef329`, o patch do modelo local foi aplicado e `bash scripts/llm/preparar-local.sh` rodou neste Debian. Ollama 0.40.21, serviço de usuário em loopback, `qwen3.5:9b` na RTX 5070 com contexto 4096 e processador 100% GPU. O config privado ganhou `llm` depois do diagnóstico real, com backup e modo 0600; Google, review, fuso e voz foram mantidos. A conversa por texto veio do modelo, pediu o que organizar, respondeu Curitiba e encerrou em “Beleza MOAH, obrigado!”. O microfone não foi exercitado. Próximo passo de Airton: `npm run moah -- voz uso`. [Preparação](operacao/modelo-local-voz.md), [roteiro](../cursror-dev/18-ativar-modelo-local-voz.md) e [relatório](../cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).
+
+
+## Dot para o MOAH — 11/12/2026
+
+Registrado por pedido de Airton em branch própria: [levantamento e plano](produto/dot-para-moah.md), MOAH-049. Pesquisa oficial separada de propostas técnicas e detalhes internos não confirmados. Entrega documental; não implementa memória, proatividade ou novos executores. Reusa contratos existentes. Próximo capítulo sugerido: inspecionar continuidade/isolamento do diálogo e validar correções e respostas curtas antes de ampliar escopo.
