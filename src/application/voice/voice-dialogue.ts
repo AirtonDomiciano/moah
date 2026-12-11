@@ -32,7 +32,18 @@ import {
   type ReviewProposal,
 } from "../conversation/utterance-interpretation.js";
 import { REMINDER_INCOMPLETE_SPEECH, parseLocalReminder } from "../reminders/index.js";
-import { AGENDA_DATE_SPEECH } from "../agenda/agenda-voice.js";
+import {
+  AGENDA_DATE_SPEECH,
+  AGENDA_FAILURE_SPEECH,
+  AGENDA_UNQUERIED_SPEECH,
+  agendaHintFromToolValue,
+  answerAgendaQuestion,
+  parseAgendaPending,
+  planAgendaTurn,
+  statesScheduleFact,
+  type AgendaPending,
+  type AgendaToolHint,
+} from "../agenda/agenda-voice.js";
 import type { VoiceModelFailure } from "./model-resolution.js";
 import {
   contextsCited,
@@ -81,6 +92,7 @@ export interface VoiceDialogue {
   aguardandoCidade?: boolean;
   diaClimaPendente?: 0 | 1;
   falhaModelo?: string | null;
+  agendaPendente?: AgendaPending | null;
   acoes: string[];
 }
 
@@ -239,6 +251,9 @@ export async function executeDialogueTurn(input: {
     etapa: input.provider ? "deterministico" : (input.modeloFalha?.etapa ?? "provedor"),
     categoria: (input.provider ? null : (input.modeloFalha?.categoria ?? "modelo_indisponivel")) as string | null,
     modelo: input.provider?.model ?? null,
+    consultaAgenda: "nao",
+    resultadoAgenda: "nenhuma",
+    quantidade: null as number | null,
   };
   let text = input.text;
   let session = cloneDialogue(input.state);
@@ -293,10 +308,15 @@ export async function executeDialogueTurn(input: {
         session.falhaModelo = null;
         trace.modelo = interpretation.modelo ?? trace.modelo;
         const applied = await applyConversation(input, session, text, normalized, interpretation);
-        trace.origem = "modelo";
+        trace.origem = applied.origem ?? "modelo";
         trace.decisao = applied.decisao;
-        trace.etapa = "inferencia";
+        trace.etapa = applied.etapa ?? "inferencia";
         trace.categoria = null;
+        if (applied.agenda) {
+          trace.consultaAgenda = applied.agenda.consultou ? "sim" : "nao";
+          trace.resultadoAgenda = applied.agenda.resultado;
+          trace.quantidade = applied.agenda.quantidade;
+        }
         return applied.result;
       } catch (error) {
         const contrato = error instanceof DialogueContractError;
@@ -308,10 +328,16 @@ export async function executeDialogueTurn(input: {
     }
     const deterministic = await runDeterministic(input, session, text, trace.categoria);
     trace.decisao = deterministic.decisao;
+    trace.etapa = deterministic.etapa ?? trace.etapa;
+    if (deterministic.agenda) {
+      trace.consultaAgenda = deterministic.agenda.consultou ? "sim" : "nao";
+      trace.resultadoAgenda = deterministic.agenda.resultado;
+      trace.quantidade = deterministic.agenda.quantidade;
+    }
     return deterministic.result;
   } finally {
     if (process.env.MOAH_DIALOGUE_DIAGNOSTICS === "1" || trace.categoria !== null) {
-      const linha = {
+      const linha: Record<string, unknown> = {
         evento: "dialogo",
         origem: trace.origem,
         decisao: trace.decisao,
@@ -320,7 +346,12 @@ export async function executeDialogueTurn(input: {
         duracaoMs: Date.now() - started,
         etapa: trace.etapa,
         categoria: trace.categoria,
+        consultaAgenda: trace.consultaAgenda,
+        resultadoAgenda: trace.resultadoAgenda,
       };
+      if (trace.quantidade !== null) {
+        linha.quantidade = trace.quantidade;
+      }
       process.stderr.write(`${JSON.stringify(linha)}\n`);
     }
   }
@@ -639,6 +670,7 @@ function cloneDialogue(state: VoiceDialogue): VoiceDialogue {
     aguardandoCidade: state.aguardandoCidade ?? false,
     diaClimaPendente: state.diaClimaPendente ?? 0,
     falhaModelo: state.falhaModelo ?? null,
+    agendaPendente: state.agendaPendente ? { ...state.agendaPendente } : null,
   };
 }
 
@@ -674,6 +706,7 @@ function parseDialogue(value: unknown): VoiceDialogue {
     aguardandoCidade: record.aguardandoCidade === true,
     diaClimaPendente: record.diaClimaPendente === 1 ? 1 : 0,
     falhaModelo: typeof record.falhaModelo === "string" ? record.falhaModelo.slice(0, 80) : null,
+    agendaPendente: parseAgendaPending(record.agendaPendente),
     acoes: Array.isArray(record.acoes) ? record.acoes.filter((item): item is string => typeof item === "string") : [],
   };
 }
@@ -791,7 +824,7 @@ type DialogueStage =
   | { tipo: "esclarecer"; texto: string; hipotese: string | null }
   | { tipo: "encerrar"; texto: string }
   | { tipo: "recuperar"; contextos: string[]; consulta: string }
-  | { tipo: "ferramenta"; acao: string; valor: string };
+  | { tipo: "ferramenta"; acao: string; valor: string; agenda?: AgendaToolHint };
 
 type ConversationInterpretation = { etapas: DialogueStage[]; modelo: string | null };
 
@@ -810,12 +843,100 @@ const WEB_SEARCH_LIMIT = "Não tenho pesquisa na internet. Não vou inventar ess
 
 type SpokenTurn = VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue };
 
+interface DialogueOutcomePlan {
+  result: SpokenTurn;
+  decisao: string;
+  origem?: "modelo" | "deterministico";
+  etapa?: string;
+  agenda?: { consultou: boolean; resultado: string; quantidade: number | null };
+}
+
+async function takeAgendaTurn(
+  input: Parameters<typeof executeDialogueTurn>[0],
+  session: VoiceDialogue,
+  text: string,
+  recordUser: boolean,
+  model?: AgendaToolHint | null,
+): Promise<DialogueOutcomePlan | null> {
+  const plan = planAgendaTurn({
+    text,
+    pending: session.agendaPendente ?? null,
+    sessionDomain: input.domain,
+    timeZone: input.context.timeZone,
+    now: input.context.now(),
+    ...(model ? { model } : {}),
+  });
+  if (plan.action === "none") {
+    return null;
+  }
+  const state = recordUser ? pushTurn(session, text, null) : session;
+  state.agendaPendente = plan.pending;
+  state.propostaGeral = null;
+  if (plan.action === "drop") {
+    state.esclarecimento = null;
+    const speak = "Tudo bem.";
+    return {
+      decisao: "resposta",
+      origem: "deterministico",
+      etapa: "sessao",
+      agenda: { consultou: false, resultado: "nenhuma", quantidade: null },
+      result: finish({ status: "ok", terminal: speak, speak, tool: null }, state, "aberta"),
+    };
+  }
+  if (plan.action === "ask") {
+    state.esclarecimento = { pergunta: plan.speak, hipotese: null };
+    return {
+      decisao: "esclarecer",
+      origem: "deterministico",
+      etapa: "sessao",
+      agenda: { consultou: false, resultado: "pendente", quantidade: null },
+      result: finish({ status: "ok", terminal: plan.speak, speak: plan.speak, tool: null }, state, "aberta"),
+    };
+  }
+  if (plan.action === "deny") {
+    state.esclarecimento = null;
+    return {
+      decisao: "negada",
+      origem: "deterministico",
+      etapa: "politica",
+      agenda: { consultou: false, resultado: "negada", quantidade: null },
+      result: finish({ status: "denied", terminal: plan.speak, speak: plan.speak, tool: null }, state, "aberta"),
+    };
+  }
+  state.esclarecimento = null;
+  const queried = await answerAgendaQuestion({
+    context: input.context,
+    domain: input.domain,
+    text,
+    google: input.google,
+    provider: null,
+    ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
+    resolved: { data: plan.data, label: plan.rotulo },
+  });
+  const result = queried ?? {
+    status: "unavailable" as const,
+    terminal: AGENDA_FAILURE_SPEECH,
+    speak: AGENDA_FAILURE_SPEECH,
+    tool: "consultar_agenda" as const,
+  };
+  if (result.tool) {
+    state.assunto = result.tool;
+  }
+  return {
+    decisao: result.status === "ok" ? "pedido" : result.status === "denied" ? "negada" : "falha",
+    origem: "deterministico",
+    etapa: "ferramenta",
+    agenda: result.agenda ?? { consultou: false, resultado: "falha", quantidade: null },
+    result: finish(result, state, "aberta"),
+  };
+}
+
 async function runDeterministic(
   input: Parameters<typeof executeDialogueTurn>[0],
   session: VoiceDialogue,
   text: string,
   categoria: string | null,
-): Promise<{ result: SpokenTurn; decisao: string }> {
+): Promise<DialogueOutcomePlan> {
   let decision = interpretUtterance(session, text, { context: input.context, domain: input.domain });
   if (decision.kind === "forward" && mayNeedInterpretation(stripWake(normalizeUtterance(input.text)))) {
     decision = await clarifyUnclear(input.domain, text, decision.state, input.provider);
@@ -851,6 +972,12 @@ async function runDeterministic(
   }
   if (decision.kind === "pending-us") {
     return { decisao: "pedido", result: finish(pendingOfWorkItem(input.context, input.domain, decision.us), decision.state, "aberta") };
+  }
+  if (decision.kind === "forward") {
+    const planned = await takeAgendaTurn(input, decision.state, decision.text, false);
+    if (planned) {
+      return planned;
+    }
   }
   if (asksCurrentPublicFact(stripWake(normalizeUtterance(decision.text)))) {
     decision.state.proposta = null;
@@ -903,11 +1030,54 @@ async function applyConversation(
   text: string,
   normalized: string,
   interpretation: ConversationInterpretation,
-): Promise<{ result: SpokenTurn; decisao: string }> {
+): Promise<DialogueOutcomePlan> {
+  const hint = isOtherCapability(normalized) ? null : agendaHint(interpretation);
+  const planned = await takeAgendaTurn(input, session, text, true, hint);
+  if (planned) {
+    return planned;
+  }
+  const safeClose = interpretation.etapas.find((etapa): etapa is Extract<DialogueStage, { tipo: "encerrar" }> =>
+    etapa.tipo === "encerrar" && !statesScheduleFact(etapa.texto));
+  const factual = interpretation.etapas.some((etapa) =>
+    (etapa.tipo === "responder" || etapa.tipo === "esclarecer") && statesScheduleFact(etapa.texto));
+  if (factual && safeClose) {
+    return {
+      decisao: "encerrar",
+      origem: "deterministico",
+      etapa: "sessao",
+      agenda: { consultou: false, resultado: "nenhuma", quantidade: null },
+      result: {
+        status: "ok",
+        terminal: safeClose.texto,
+        speak: safeClose.texto,
+        tool: null,
+        conversa: "encerrada",
+        dialogo: emptyDialogue(),
+      },
+    };
+  }
+  if (factual) {
+    session.propostaGeral = null;
+    session.esclarecimento = null;
+    return {
+      decisao: "resposta",
+      origem: "deterministico",
+      etapa: "politica",
+      agenda: { consultou: false, resultado: "nenhuma", quantidade: null },
+      result: finish({ status: "ok", terminal: AGENDA_UNQUERIED_SPEECH, speak: AGENDA_UNQUERIED_SPEECH, tool: null }, pushTurn(session, text, null), "aberta"),
+    };
+  }
+  const dialogue = {
+    modelo: interpretation.modelo,
+    etapas: interpretation.etapas.filter((etapa) => !(etapa.tipo === "ferramenta" && etapa.acao === "agenda")),
+  };
+  if (dialogue.etapas.length === 0) {
+    throw new DialogueContractError();
+  }
   const meaning = confirmsMeaning(normalized) && Boolean(session.esclarecimento);
   if (asksCurrentPublicFact(normalized)) {
     session.propostaGeral = null;
-    const clarify = onlyStage(interpretation, "esclarecer");
+    const clarify = onlyStage(dialogue, "esclarecer");
     if (clarify && !claimsFreshFact(clarify.texto)) {
       session.esclarecimento = { pergunta: clarify.texto, hipotese: clarify.hipotese };
       return {
@@ -921,7 +1091,7 @@ async function applyConversation(
       result: finish({ status: "unavailable", terminal: WEB_SEARCH_LIMIT, speak: WEB_SEARCH_LIMIT, tool: null }, pushTurn(session, text, null), "aberta"),
     };
   }
-  const closing = onlyStage(interpretation, "encerrar");
+  const closing = onlyStage(dialogue, "encerrar");
   if (closing) {
     return {
       decisao: "encerrar",
@@ -935,7 +1105,7 @@ async function applyConversation(
       },
     };
   }
-  const question = onlyStage(interpretation, "esclarecer");
+  const question = onlyStage(dialogue, "esclarecer");
   if (question) {
     session.esclarecimento = { pergunta: question.texto, hipotese: question.hipotese };
     return {
@@ -943,7 +1113,7 @@ async function applyConversation(
       result: finish({ status: "ok", terminal: question.texto, speak: question.texto, tool: null }, pushTurn(session, text, null), "aberta"),
     };
   }
-  const reply = onlyStage(interpretation, "responder");
+  const reply = onlyStage(dialogue, "responder");
   if (reply) {
     session.esclarecimento = null;
     if (!meaning) {
@@ -971,7 +1141,7 @@ async function applyConversation(
       result: finish({ status: "ok", terminal: question, speak: question, tool: null }, pushTurn(session, text, null), "aberta"),
     };
   }
-  return executePlan(input, session, text, normalized, interpretation.etapas);
+  return executePlan(input, session, text, normalized, dialogue.etapas);
 }
 
 async function executePlan(
@@ -1015,6 +1185,9 @@ async function executePlan(
   let bloqueio: string | null = null;
   for (const etapa of tools) {
     const spec = toolSpec(etapa.acao);
+    if (etapa.acao === "agenda") {
+      continue;
+    }
     if (!spec) {
       bloqueio = "Essa capacidade não existe.";
       continue;
@@ -1193,8 +1366,8 @@ function parseStages(record: Record<string, unknown>): DialogueStage[] {
   if (record.kind === "context" && typeof record.contexto === "string") {
     return [{ tipo: "recuperar", contextos: [record.contexto], consulta: "" }];
   }
-  if (record.kind === "request" && typeof record.action === "string" && typeof record.value === "string" && record.value.length <= 1000) {
-    return [{ tipo: "ferramenta", acao: record.action, valor: record.value }];
+  if (record.kind === "request" && typeof record.action === "string") {
+    return toolStage(record.action, record.value);
   }
   return [];
 }
@@ -1219,10 +1392,40 @@ function parseStage(value: unknown): DialogueStage[] {
     const consulta = typeof stage.consulta === "string" ? stage.consulta.slice(0, 200) : "";
     return [{ tipo: "recuperar", contextos, consulta }];
   }
-  if (stage.tipo === "ferramenta" && typeof stage.acao === "string" && typeof stage.valor === "string" && stage.valor.length <= 1000) {
-    return [{ tipo: "ferramenta", acao: stage.acao, valor: stage.valor }];
+  if (stage.tipo === "ferramenta" && typeof stage.acao === "string") {
+    return toolStage(stage.acao, stage.valor);
   }
   return [];
+}
+
+function toolStage(action: string, value: unknown): DialogueStage[] {
+  if (action === "agenda") {
+    const agenda = agendaHintFromToolValue(value);
+    return agenda ? [{ tipo: "ferramenta", acao: "agenda", valor: "", agenda }] : [];
+  }
+  if (typeof value === "string" && value.length <= 1000) {
+    return [{ tipo: "ferramenta", acao: action, valor: value }];
+  }
+  return [];
+}
+
+function agendaHint(interpretation: ConversationInterpretation): AgendaToolHint | null {
+  for (const etapa of interpretation.etapas) {
+    if (etapa.tipo === "ferramenta" && etapa.acao === "agenda" && etapa.agenda) {
+      return etapa.agenda;
+    }
+  }
+  return null;
+}
+
+function isOtherCapability(norm: string): boolean {
+  if (mentionsReview(norm) || asksWeather(norm) || /\bpendenc/.test(norm) || /\b(checkpoint|onde paramos|paramos)\b/.test(norm) || /\bresumo\b/.test(norm)) {
+    return true;
+  }
+  if (/^(que horas|que hora|qual a hora|qual e a hora|me diz as horas|me diz a hora)\b/.test(norm)) {
+    return true;
+  }
+  return /\bcomo esta\b/.test(norm) && /\bdia\b/.test(norm);
 }
 
 

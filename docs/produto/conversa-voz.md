@@ -11,6 +11,7 @@ Pedido de Airton em 07/12/2026: iniciar uma conversa ao chamar MOAH e continuar 
 | Continuação sem nome | A mesma sessão preserva o histórico e os resultados consultados. |
 | Ambiguidade relevante | Uma pergunta específica, preservando o que já foi entendido. |
 | Consulta externa | Executor consulta a fonte antes de o MOAH afirmar o resultado. |
+| Agenda entre turnos | “Hoje” vira a data civil do relógio e do fuso. Se o domínio não foi dito, a pergunta pede só o domínio. A resposta seguinte completa o mesmo pedido. Data e domínio que o modelo devolve num objeto passam pela mesma validação. Um dia corrigido, como “amanhã”, troca a data. Compromisso e horário só são falados se a consulta de agenda os devolveu. |
 | Mudança de assunto | Continua na sessão; não exige chamar MOAH novamente. |
 | Agradecimento com continuação | Mantém a conversa, por exemplo “Obrigado, mas explica outra coisa”. |
 | Despedida contextual | Responde brevemente, limpa o contexto temporário e volta a aguardar o nome. |

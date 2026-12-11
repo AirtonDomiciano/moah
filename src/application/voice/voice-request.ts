@@ -32,6 +32,12 @@ export interface VoiceRequestResult {
     pendencias: RoutineSourceState;
     checkpoint: RoutineSourceState;
   };
+  /** Resultado da consulta de agenda, sem título, link ou token. */
+  agenda?: {
+    resultado: "ok" | "vazio" | "desconectada" | "falha" | "negada" | "sem-calendario";
+    quantidade: number | null;
+    consultou: boolean;
+  };
 }
 
 type VoiceIntent =

@@ -32,6 +32,30 @@ class DiagnosticoModelo(unittest.TestCase):
             _publicar_diagnostico(event)
         self.assertEqual(json.loads(output.getvalue())["origem"], "modelo")
 
+    def test_consulta_de_agenda_fica_e_titulo_nao(self):
+        event = {
+            "evento": "dialogo",
+            "origem": "deterministico",
+            "decisao": "pedido",
+            "consultaAgenda": "sim",
+            "resultadoAgenda": "ok",
+            "quantidade": 1,
+            "titulo": "Reunião privada",
+            "link": "https://meet.example/abc",
+            "authorization": "TOKEN",
+        }
+        output = io.StringIO()
+        with patch.dict("os.environ", {"MOAH_DIALOGUE_DIAGNOSTICS": "1"}), redirect_stderr(output):
+            _publicar_diagnostico(json.dumps(event))
+        safe = json.loads(output.getvalue())
+        self.assertEqual(safe["consultaAgenda"], "sim")
+        self.assertEqual(safe["resultadoAgenda"], "ok")
+        self.assertEqual(safe["quantidade"], 1)
+        self.assertNotIn("titulo", safe)
+        self.assertNotIn("Reunião privada", output.getvalue())
+        self.assertNotIn("TOKEN", output.getvalue())
+        self.assertNotIn("meet.example", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

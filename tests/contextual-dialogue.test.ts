@@ -156,8 +156,10 @@ test("reação, capacidades, sentido, correção, continuidade, falta, falha, de
     assert.ok(missing.dialogo.esclarecimento);
 
     const failed = await executeDialogueTurn({ ...base, state: missing.dialogo, text: "Tem compromisso hoje?" });
-    assert.match(failed.speak ?? "", /agenda conectada/);
-    assert.equal(failed.tool, "consultar_agenda");
+    assert.match(failed.speak ?? "", /domínio/);
+    assert.equal(failed.speak?.includes("De qual data"), false);
+    assert.equal(failed.tool, null);
+    assert.equal(failed.dialogo.agendaPendente?.data, "2026-12-07");
     const why = await executeDialogueTurn({ ...base, state: failed.dialogo, text: "Por quê?" });
     assert.equal(why.tool, null);
     assert.match(why.speak ?? "", /Não vou repetir/);
