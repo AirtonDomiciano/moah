@@ -12,6 +12,7 @@ import {
   REMINDER_RECURRING_WARNING,
 } from "../src/application/reminders/index.js";
 import {
+  isInstantClockRequest,
   formatLocalTimeSpeech,
   handleVoiceRequest,
   VOICE_COMMAND_UNAVAILABLE_SPEECH,
@@ -341,7 +342,7 @@ test("que horas são responde o relógio local sem ferramenta", () => {
     now: () => now,
   };
   try {
-    for (const texto of ["Que horas são?", "que hora é", "me diz as horas agora"]) {
+    for (const texto of ["Que horas são?", "que hora é", "me diz as horas agora", "MOAH, que horas são?"]) {
       const result = handleVoiceRequest(context, "pessoal", texto);
       assert.equal(result.status, "ok");
       assert.equal(result.tool, null);
@@ -360,6 +361,12 @@ test("que horas são responde o relógio local sem ferramenta", () => {
   } finally {
     workspace.cleanup();
   }
+});
+
+test("atalho do relógio aceita pedido exato e rejeita frase composta", () => {
+  assert.equal(isInstantClockRequest("MOAH, que horas são agora?"), true);
+  assert.equal(isInstantClockRequest("Que horas são e me explica uma API?"), false);
+  assert.equal(isInstantClockRequest("E que horas são?"), false);
 });
 
 test("voz pedido na CLI cria lembrete e preserva checkpoint do Ledger", () => {
