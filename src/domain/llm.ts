@@ -58,7 +58,12 @@ export interface ConversationTurn {
 
 /** Safe machine-readable transport failure; raw responses and credentials stay out. */
 export class LlmProviderError extends AppError {
-  constructor(message: string, readonly category: "conexao" | "timeout" | "autenticacao" | "http" | "resposta_invalida" | "cancelado", readonly httpStatus?: number) {
+  constructor(
+    message: string,
+    readonly category: "conexao" | "timeout" | "autenticacao" | "http" | "resposta_invalida" | "cancelado",
+    readonly httpStatus?: number,
+    readonly transportCode?: string | null,
+  ) {
     super(message, category === "cancelado" ? "validation" : "unavailable");
     this.name = "LlmProviderError";
   }

@@ -5,6 +5,7 @@ import test from "node:test";
 import { voiceReadiness } from "../src/bootstrap/voice-readiness.js";
 import { emptyDialogue, executeDialogueTurn } from "../src/application/voice/voice-dialogue.js";
 import { OpenAiCompatibleProvider } from "../src/infrastructure/llm/openai-compatible.js";
+import { LlmProviderError } from "../src/domain/llm.js";
 import { cliWorkspace, runCli } from "./helpers.js";
 
 const model = "qwen3.5:9b";
@@ -93,6 +94,24 @@ test("diagnóstico distingue conexão, timeout, autenticação, HTTP e contrato 
       assert.equal(JSON.stringify(result).includes("resposta privada"), false);
     } finally { w.cleanup(); }
   }
+});
+
+test("falha de conexão preserva apenas o código técnico seguro da causa", async () => {
+  const cause = Object.assign(new Error("mensagem privada sintética"), { code: "ECONNRESET" });
+  const provider = new OpenAiCompatibleProvider({
+    baseUrl: configured.baseUrl,
+    model,
+    timeoutMs: 1000,
+    apiKey: null,
+    fetchImpl: (async () => { throw new TypeError("fetch failed", { cause }); }) as typeof fetch,
+  });
+  await assert.rejects(
+    provider.complete({ messages: [], tools: [], responseFormat: "json" }),
+    (error: unknown) => error instanceof LlmProviderError
+      && error.category === "conexao"
+      && error.transportCode === "ECONNRESET"
+      && !error.message.includes("mensagem privada sintética"),
+  );
 });
 
 test("o log do usuário recebe capacidades e explicação; falha temporária preserva contexto e recupera", async () => {

@@ -141,5 +141,17 @@ function connectionError(error: unknown): AppError {
   if (name === "AbortError") {
     return new LlmProviderError("Consulta ao modelo cancelada.", "cancelado");
   }
-  return new LlmProviderError("Modelo indisponível. Verifique o endereço configurado.", "conexao");
+  return new LlmProviderError("Modelo indisponível. Verifique o endereço configurado.", "conexao", undefined, safeTransportCode(error));
+}
+
+function safeTransportCode(error: unknown): string | null {
+  let current = error;
+  for (let depth = 0; depth < 4 && typeof current === "object" && current !== null; depth++) {
+    const candidate = current as { code?: unknown; cause?: unknown };
+    if (typeof candidate.code === "string" && /^[A-Z][A-Z0-9_]{0,39}$/.test(candidate.code)) {
+      return candidate.code;
+    }
+    current = candidate.cause;
+  }
+  return null;
 }
