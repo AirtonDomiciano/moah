@@ -44,6 +44,11 @@ type VoiceIntent =
 const CLOCK_REQUEST =
   /^(QUE HORA E|QUE HORA SAO|QUE HORAS|QUE HORAS SAO|QUE HORAS E|QUAL A HORA|QUAL E A HORA|ME DIZ A HORA|ME DIZ AS HORAS|ME DIGA A HORA|ME DIGA AS HORAS|ME FALA A HORA|ME FALA AS HORAS|ME FALA QUE HORAS SAO|ME DIZ QUE HORAS SAO)( AGORA)?$/;
 
+/** Atalho seguro para perguntas exatas de relógio; não classifica frases compostas. */
+export function isInstantClockRequest(text: string): boolean {
+  return CLOCK_REQUEST.test(normalizeWords(text).replace(/^(?:MOAH|MOA) /, ""));
+}
+
 const WRITE_INTENT = /\b(registr[ae]|registre|conclu[ií]|apague|delete|insira|grave)\b/i;
 const PENDING_INTENT = /pend[eê]n/i;
 const SUMMARY_INTENT = /resumo|\bo que (eu )?fiz\b|\bfizemos\b|\bmeu dia\b/i;
@@ -247,7 +252,7 @@ export function requestsOtherDomain(text: string, domain: Domain): boolean {
 }
 
 function clockSpeech(text: string, now: Date, timeZone: string): string | null {
-  if (!CLOCK_REQUEST.test(normalizeWords(text))) {
+  if (!isInstantClockRequest(text)) {
     return null;
   }
   return formatLocalTimeSpeech(now, timeZone);
