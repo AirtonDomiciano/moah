@@ -256,6 +256,7 @@ export async function executeDialogueTurn(input: {
     consultaAgenda: "nao",
     resultadoAgenda: "nenhuma",
     quantidade: null as number | null,
+    codigoTransporte: null as string | null,
   };
   let text = input.text;
   let session = cloneDialogue(input.state);
@@ -353,6 +354,7 @@ export async function executeDialogueTurn(input: {
         const contrato = error instanceof DialogueContractError;
         trace.origem = "deterministico";
         trace.categoria = contrato ? "contrato_invalido" : error instanceof LlmProviderError ? (error.httpStatus ? `${error.category}_${error.httpStatus}` : error.category) : "falha_inferencia";
+        trace.codigoTransporte = error instanceof LlmProviderError ? error.transportCode ?? null : null;
         trace.etapa = contrato ? "contrato" : "inferencia";
         session.propostaGeral = null;
       }
@@ -394,6 +396,7 @@ export async function executeDialogueTurn(input: {
         categoria: trace.categoria,
         consultaAgenda: trace.consultaAgenda,
         resultadoAgenda: trace.resultadoAgenda,
+        ...(trace.codigoTransporte ? { codigoTransporte: trace.codigoTransporte } : {}),
       };
       if (trace.quantidade !== null) {
         linha.quantidade = trace.quantidade;
