@@ -190,7 +190,7 @@ test("encerrar a conversa não cancela o lembrete já gravado", async () => {
   }
 });
 
-test("o review fora do domínio imex não chama o executor", async () => {
+test("o pedido de review em outra sessão encaminha só a US ao executor da IMEX", async () => {
   const workspace = cliWorkspace();
   let calls = 0;
   try {
@@ -204,15 +204,18 @@ test("o review fora do domínio imex não chama o executor", async () => {
       review: {
         probe: { async inspect() { return ready(); } },
         executor: {
-          async run() {
+          async run(request) {
             calls += 1;
-            return transport({});
+            assert.equal(request.dominio, "imex");
+            assert.equal(request.us, 32265);
+            return transport({ stdout: envelope(successBody(request.execucao, request.us)) });
           },
         },
       },
     });
-    assert.equal(calls, 0);
-    assert.match(result.speak ?? "", /sessão imex/);
+    assert.equal(calls, 1);
+    assert.match(result.speak ?? "", /Review da US 32265 concluído/);
+    assert.equal(result.tool, "review_us");
     assert.equal(result.conversa, "aberta");
   } finally {
     workspace.cleanup();
