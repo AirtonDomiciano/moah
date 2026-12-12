@@ -45,6 +45,7 @@ import { isInstantClockRequest, resolveVoiceIntent, VOICE_COMMAND_UNAVAILABLE_SP
 
 import { asksCurrentPublicFact, claimsFreshFact, conversationPrompt, interpretationPayload } from "../conversation/dialogue-context.js";
 import { asksWeather, answerWeather, weatherIsFresh, parseWeatherSnapshot, type WeatherSnapshot } from "../agenda/weather-dialogue.js";
+import { completenessIntent } from "../../domain/completeness.js";
 
 export { normalizeUtterance };
 
