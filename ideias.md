@@ -314,3 +314,15 @@ Origem: pedido explícito de Airton para avaliar e aplicar Clean, SOLID, DDD e H
 ## Preparar o motor real da conversa — 07/12/2026
 
 Pedido explícito: fazer funcionar a conversa e priorizar a indisponibilidade. Levantamento de Airton: runtime, pesos e configuração ausentes. Responsabilidades: instalação local no Debian; o runtime verifica o contrato antes da voz; Airton valida o áudio. Estado: Ollama 0.40.21 e `qwen3.5:9b` instalados neste Debian, diagnóstico real aprovado e conversa por texto exercitada. A prova no JBL e na câmera continua pendente. Sem nuvem, troca de driver ou retreino acústico. [Execução](cursror-dev/18-ativar-modelo-local-voz.md), [operação](docs/operacao/modelo-local-voz.md), [evidência](cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).
+
+
+## MOAH-049 — Ideias do Dot do ChatGPT aplicadas ao MOAH
+
+- Data: 11/12/2026.
+- Origem: pedido explícito de Airton para pesquisar funcionamento do Dot e registrar em branch.
+- Estado: levantamento e plano documentados; implementação e validação futuras.
+- Responsabilidade: evolução transversal de 05–06–09, conversa/voz e runtime, aproveitando MOAH-015, 023, 033, 043, 046–048.
+- Proposta técnica: memória seletiva com fonte e validade; continuidade e isolamento; responsabilidades persistentes; delegação acompanhada; proatividade controlada e atividade consultável.
+- Próximo passo: inspecionar diálogo atual e fechar um capítulo de continuidade/isolamento antes de ampliar memória ou autonomia.
+- Decisões pendentes: esquema de memória, recuperação, gatilhos e limites serão refinados por etapa. Não adotar banco vetorial ou infraestrutura remota por suposição.
+- Fonte e aceite: [Dot para o MOAH](docs/produto/dot-para-moah.md). Sem mudança de runtime neste registro.
