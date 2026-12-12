@@ -42,7 +42,7 @@ import {
   toolSpec,
   type ContextCatalog,
 } from "../conversation/context-catalog.js";
-import { resolveVoiceIntent, VOICE_COMMAND_UNAVAILABLE_SPEECH, type VoiceRequestResult } from "./voice-request.js";
+import { isInstantClockRequest, resolveVoiceIntent, VOICE_COMMAND_UNAVAILABLE_SPEECH, type VoiceRequestResult } from "./voice-request.js";
 
 import { asksCurrentPublicFact, claimsFreshFact, conversationPrompt, interpretationPayload } from "../conversation/dialogue-context.js";
 import { asksWeather, answerWeather, weatherIsFresh, parseWeatherSnapshot, type WeatherSnapshot } from "../agenda/weather-dialogue.js";
@@ -244,21 +244,14 @@ export async function executeDialogueTurn(input: {
   let session = cloneDialogue(input.state);
   try {
     const normalized = stripWake(normalizeUtterance(text));
-    const completeness = completenessIntent(text, session);
-    if (completeness) {
-      trace.decisao = "completude";
-      trace.etapa = "ferramenta";
+    
+    if (isClosingUtterance(normalized)) {
+      trace.decisao = "encerrar";
+      trace.etapa = "deterministico";
       trace.categoria = null;
-      if (input.domain !== "imex") {
-        return finish({ status: "denied", terminal: "A análise de aceite fica na sessão imex.", speak: "A análise de aceite fica na sessão imex.", tool: null }, session, "aberta");
-      }
-      session = { ...session, assunto: "aceite-us", proposta: null, propostaGeral: null, esclarecimento: null, us: completeness.us, pergunta: completeness.us ? null : "us" };
-      if (!completeness.us) {
-        const question = "Qual é o número da US que você quer conferir?";
-        return finish({ status: "ambiguous", terminal: question, speak: question, tool: null }, withAssistant(session, question), "aberta");
-      }
-      return await runReview(input, completeness.us, true, session, "completude");
+      return { status: "ok", terminal: SESSION_FAREWELL, speak: SESSION_FAREWELL, tool: null, conversa: "encerrada", dialogo: emptyDialogue() };
     }
+
     if (asksWeather(normalized) || (session.aguardandoCidade && !isClosingUtterance(normalized) && /^[\p{L} ,.-]{2,80}$/u.test(text.trim()) && !/\b(obrigad[oa]|valeu|explica|quero|nao|deixa|esquece|horas|revisar|api|amanha)\b/.test(normalized))) {
       trace.decisao = "clima";
       trace.etapa = "ferramenta";
@@ -268,6 +261,19 @@ export async function executeDialogueTurn(input: {
       return result;
     }
     session.aguardandoCidade = false;
+    if (isInstantClockRequest(normalized)) {
+      // Exact, local clock requests do not need model interpretation. Treat
+      // them as a topic change and discard pending conversational proposals.
+      session.propostaGeral = null;
+      session.esclarecimento = null;
+      session.assunto = null;
+      trace.decisao = "relogio";
+      trace.etapa = "deterministico";
+      trace.categoria = null;
+      const deterministic = await runDeterministic(input, session, text, null);
+      trace.decisao = deterministic.decisao;
+      return deterministic.result;
+    }
     if (asksCurrentPublicFact(normalized)) {
       session.proposta = null;
       session.propostaGeral = null;
@@ -717,19 +723,14 @@ function parseProposal(value: unknown): ReviewProposal | null {
 }
 
 function isClosingUtterance(norm: string): boolean {
-  if (isQuestionAbout(norm)) {
-    return false;
-  }
-  return (
-    /^(obrigad[oa]|valeu) era isso$/.test(norm) ||
-    /^beleza(?: moah| moa)? obrigad[oa]$/.test(norm) ||
-    /^valeu pode encerrar$/.test(norm) ||
-    /^ate depois$/.test(norm) ||
-    /^ate logo$/.test(norm) ||
-    /^pode descansar$/.test(norm) ||
-    /^encerr[ae]r? a conversa$/.test(norm) ||
-    /^pode encerrar( a conversa)?$/.test(norm)
-  );
+  if (isQuestionAbout(norm)) return false;
+  // Match the whole utterance: courtesy must never swallow a following request.
+  const courtesy = "(?:obrigad[oa](?: (?:ia|moah|moa))?(?: (?:pela ajuda|pelo atendimento|pelo tempo))?|muito obrigad[oa](?: pela ajuda)?|valeu(?: (?:pela ajuda|pelo atendimento))?|ate (?:mais|logo|depois)|bom trabalho)";
+  const closing = "(?:agora nao|nao (?:preciso|quero)(?: de)? mais(?: nada)?|nao preciso de mais nada|(?:e |era |seria )?so isso|era isso|por (?:hoje|enquanto) e so|pode descansar|(?:pode )?encerrar(?: a conversa)?|encerre a conversa)";
+  const polite = new RegExp(`^(?:${courtesy})(?: e ${courtesy}| ${courtesy})*$`);
+  if (polite.test(norm)) return true;
+  return new RegExp(`^(?:(?:perfeito|otimo|beleza)(?: moah| moa)? )?(?:${courtesy} )?${closing}(?: (?:e )?${courtesy})*$`).test(norm) ||
+    /^(?:perfeito|otimo|beleza)(?: moah| moa)? (?:muito )?obrigad[oa]$/.test(norm);
 }
 
 function isQuestionAbout(norm: string): boolean {
@@ -862,7 +863,7 @@ async function runDeterministic(
   }
   const norm = stripWake(normalizeUtterance(decision.text));
   if ((/(modelo de linguagem|modelo.*indisponivel|conexao.*conversa)/.test(norm) && /^(o que|oque|como|por que|porque)/.test(norm)) || (session.falhaModelo && /^(como assim|por que|porque|o que aconteceu)$/.test(norm))) {
-    const speak = "O modelo de linguagem é a parte que interpreta e responde à conversa. Ainda não consegui conectar essa parte corretamente. Isso não significa que eu não entendi sua pergunta. Por enquanto posso ajudar com horas, agenda e lembretes.";
+    const speak = "O modelo de linguagem é a parte que interpreta e responde à conversa. A resposta anterior falhou nessa parte da conversa. Podemos tentar novamente.";
     return { decisao: "explicar_falha", result: finish({ status: "ok", terminal: speak, speak, tool: null }, decision.state, "aberta") };
   }
   if (isCapabilityQuestion(norm)) {
@@ -1243,9 +1244,11 @@ export function catalogSpeech(domain: Domain, catalog: ContextCatalog = defaultC
 }
 
 function degradationSpeech(categoria: string | null): string {
-  if (categoria === "configuracao_invalida") return "A conexão da conversa precisa ser configurada. Enquanto isso, quer consultar as horas, sua agenda ou um lembrete?";
-  if (categoria === "modelo_indisponivel" || !categoria) return "Ainda não tenho um modelo conectado para conversar livremente. Posso ajudar com horas, agenda e lembretes. O que você precisa?";
-  return "Não consegui responder por uma falha na conexão ou na resposta da conversa. Você pode pedir para tentar novamente, ou consultar horas, agenda e lembretes.";
+  if (categoria === "configuracao_invalida" || categoria === "modelo_indisponivel" || !categoria) {
+    return "Não estou conseguindo conversar agora. Preciso de um ajuste para voltar a responder.";
+  }
+  if (categoria === "contrato_invalido") return "Não consegui formular a resposta agora. Podemos tentar de novo?";
+  return "Não consegui responder agora. Podemos tentar de novo?";
 }
 
 function confirmsMeaning(norm: string): boolean {

@@ -10,6 +10,8 @@ Pesquisa na internet não está implementada. Fato atual, como estreia ou lança
 
 Implementação anterior, de 07/12/2026: o modelo configurado recebe o recorte do turno e devolve JSON. O runtime valida a decisão. Não há execução de ferramentas arbitrárias.
 
+Atalho determinístico: pedidos exatos de relógio são respondidos pelo runtime antes da inferência. O atalho reconhece somente as formas cadastradas, com ou sem o nome MOAH. Ao mudar para esse assunto, propostas e esclarecimentos pendentes são descartados; a sessão continua aberta. Uma frase composta, como “Que horas são e me explica uma API?”, segue para a interpretação normal. O restante da conversa não foi movido para regex nem ganhou novo provedor.
+
 Ferramentas já existentes: relógio, agenda hoje/amanhã, pendências, checkpoint, resumo por data, criação de lembrete e review Imex. Assunto fora dessa lista pode ser respondido pelo modelo. Este capítulo não adiciona pesquisa na internet nem a memória de inglês. Review proposto pelo modelo exige confirmação do pedido exato; o lembrete segue a política allow vigente, com parâmetros validados pelo executor. A pergunta de esclarecimento e sua resposta ficam no histórico. Recusas e mudanças de assunto substituem a proposta, sem executá-la.
 
 Respostas explicativas não disparam ferramentas. Resultado anterior é incluído no histórico; o modelo recebe instrução para não afirmar execução sem evidência. Essa instrução não garante precisão factual do modelo.

@@ -92,7 +92,6 @@ test("reação, capacidades, sentido, correção, continuidade, falta, falha, de
     { kind: "end", text: "Até depois." },
     { kind: "reply", text: "Uma API é um contrato entre programas." },
     { kind: "reply", text: "Encerrar a reunião é sair da chamada. Esta conversa continua." },
-    { kind: "request", action: "clock", value: "" },
     { kind: "reply", text: "Azul é uma cor." },
   ];
   const provider: LlmProvider = {
@@ -234,7 +233,7 @@ test("sem modelo a conversa não vira comando indisponível e o relógio continu
   }) as typeof process.stderr.write;
   try {
     const reaction = await executeDialogueTurn({ ...base, state: emptyDialogue(), text: "Boa!" });
-    assert.match(reaction.speak ?? "", /Ainda não tenho um modelo conectado/);
+    assert.match(reaction.speak ?? "", /Não estou conseguindo conversar agora/);
     assert.equal(reaction.conversa, "aberta");
     assert.notEqual(reaction.speak, VOICE_COMMAND_UNAVAILABLE_SPEECH);
     const capable = await executeDialogueTurn({ ...base, state: reaction.dialogo, text: "O que você pode fazer?" });
@@ -289,7 +288,7 @@ test("falha de inferência preserva o relógio e o diagnóstico não traz a fala
       state: clock.dialogo,
       text: "Boa!",
     });
-    assert.match(lost.speak ?? "", /falha na conexão ou na resposta/);
+    assert.equal(lost.speak, "Não consegui responder agora. Podemos tentar de novo?");
     assert.equal(lost.conversa, "aberta");
     const joined = chunks.join("");
     assert.match(joined, /"categoria":"falha_inferencia"/);
@@ -595,4 +594,67 @@ test("configuração inválida não é tratada como simulador", () => {
   assert.equal(invalid.provider, null);
   assert.equal(invalid.falha?.categoria, "configuracao_invalida");
   assert.equal(invalid.falha?.etapa, "configuracao");
+});
+
+test("despedidas naturais encerram mesmo com modelo quebrado e proposta pendente", async () => {
+  const workspace = cliWorkspace();
+  let calls = 0;
+  const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete() {
+    calls++;
+    throw new Error("não deve chamar");
+  } };
+  const base = { context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date() }, domain: "pessoal" as const, google: { clientId: null, clientSecret: null, calendarios: {} }, provider };
+  try {
+    for (const text of ["Agora não. Obrigado.", "Não preciso mais. Obrigado.", "Obrigado IA", "É só isso!", "Não preciso de mais nada.", "Por hoje é só, obrigado pelo tempo e bom trabalho!", "Valeu pela ajuda, até mais.", "Beleza MOAH, obrigado!", "Obrigado, era isso.", "Não quero mais nada."]) {
+      const state = emptyDialogue();
+      state.propostaGeral = "Que horas são?";
+      state.proposta = { intencao: "review_us", us: "32265" };
+      state.aguardandoCidade = true;
+      state.turns = [{ papel: "moah", texto: "Precisa de mais alguma coisa?" }];
+      const result = await executeDialogueTurn({ ...base, state, text });
+      assert.equal(result.conversa, "encerrada", text);
+      assert.equal(result.speak, SESSION_FAREWELL, text);
+      assert.equal(result.tool, null);
+      assert.deepEqual(result.dialogo, emptyDialogue());
+    }
+    assert.equal(calls, 0);
+  } finally { workspace.cleanup(); }
+});
+
+test("agradecimento com continuação e negação de encerramento chegam ao modelo", async () => {
+  const workspace = cliWorkspace();
+  let calls = 0;
+  const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete() {
+    calls++;
+    return { provider: "openai-compatible", model: "fixture", content: '{"etapas":[{"tipo":"responder","texto":"Vamos continuar."}]}', toolCalls: [] };
+  } };
+  const base = { context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date() }, domain: "pessoal" as const, google: { clientId: null, clientSecret: null, calendarios: {} }, provider };
+  try {
+    for (const text of ["Obrigado, agora me explica uma API.", "Não quero encerrar, preciso de outra coisa.", "Como encerrar uma reunião?", "É só isso que você faz?", "Não preciso mais do lembrete, cancele ele.", "Obrigado, mas ainda tenho uma dúvida."]) {
+      const result = await executeDialogueTurn({ ...base, state: emptyDialogue(), text });
+      assert.equal(result.conversa, "aberta", text);
+      assert.equal(result.speak, "Vamos continuar.");
+    }
+    assert.equal(calls, 6);
+  } finally { workspace.cleanup(); }
+});
+
+test("contrato inválido fica no diagnóstico e conversa recupera sem menu de comandos", async () => {
+  const workspace = cliWorkspace();
+  let calls = 0;
+  const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete() {
+    calls++;
+    return { provider: "openai-compatible", model: "fixture", content: calls === 1 ? "resposta fora do contrato" : '{"etapas":[{"tipo":"responder","texto":"Uma API conecta sistemas."}]}', toolCalls: [] };
+  } };
+  const base = { context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date() }, domain: "pessoal" as const, google: { clientId: null, clientSecret: null, calendarios: {} }, provider };
+  try {
+    const failed = await executeDialogueTurn({ ...base, state: emptyDialogue(), text: "Me explica uma API." });
+    assert.equal(failed.speak, "Não consegui formular a resposta agora. Podemos tentar de novo?");
+    assert.equal(failed.dialogo.falhaModelo, "contrato_invalido");
+    assert.equal(failed.conversa, "aberta");
+    assert.doesNotMatch(failed.speak!, /conexão|horas|agenda|lembretes/);
+    const recovered = await executeDialogueTurn({ ...base, state: failed.dialogo, text: "Pode tentar de novo." });
+    assert.equal(recovered.speak, "Uma API conecta sistemas.");
+    assert.equal(recovered.dialogo.falhaModelo, null);
+  } finally { workspace.cleanup(); }
 });
