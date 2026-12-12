@@ -1,0 +1,81 @@
+logging {
+  level  = "warn"
+  format = "logfmt"
+}
+
+otelcol.receiver.otlp "moah" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    metrics = [otelcol.processor.deltatocumulative.moah.input]
+    logs    = [otelcol.processor.attributes.logs.input]
+    traces  = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.processor.deltatocumulative "moah" {
+  max_stale   = "30m"
+  max_streams = 2000
+  output {
+    metrics = [otelcol.exporter.prometheus.moah.input]
+  }
+}
+
+otelcol.exporter.prometheus "moah" {
+  include_scope_info   = false
+  include_scope_labels = false
+  include_target_info  = false
+  forward_to           = [prometheus.remote_write.moah.receiver]
+}
+
+prometheus.remote_write "moah" {
+  endpoint {
+    url                    = "http://prometheus:9090/api/v1/write"
+    protobuf_message       = "io.prometheus.write.v2.Request"
+    send_native_histograms = true
+  }
+}
+
+otelcol.processor.attributes "logs" {
+  action {
+    key    = "loki.attribute.labels"
+    action = "upsert"
+    value  = "component,level"
+  }
+  action {
+    key    = "loki.resource.labels"
+    action = "upsert"
+    value  = "service.name"
+  }
+  action {
+    key    = "loki.format"
+    action = "upsert"
+    value  = "raw"
+  }
+  output {
+    logs = [otelcol.exporter.loki.moah.input]
+  }
+}
+
+otelcol.exporter.loki "moah" {
+  forward_to = [loki.write.moah.receiver]
+}
+
+loki.write "moah" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4417"
+    tls {
+      insecure = true
+    }
+  }
+}
