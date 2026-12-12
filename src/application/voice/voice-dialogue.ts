@@ -244,7 +244,30 @@ export async function executeDialogueTurn(input: {
   let session = cloneDialogue(input.state);
   try {
     const normalized = stripWake(normalizeUtterance(text));
-    
+    const completeness = completenessIntent(text, session);
+    if (completeness) {
+      trace.decisao = "completude";
+      trace.etapa = "ferramenta";
+      trace.categoria = null;
+      if (input.domain !== "imex") {
+        const speak = "A análise de aceite fica na sessão imex.";
+        return finish({ status: "denied", terminal: speak, speak, tool: null }, session, "aberta");
+      }
+      session = {
+        ...session,
+        assunto: "aceite-us",
+        proposta: null,
+        propostaGeral: null,
+        esclarecimento: null,
+        us: completeness.us,
+        pergunta: completeness.us ? null : "us",
+      };
+      if (!completeness.us) {
+        const question = "Qual é o número da US que você quer conferir?";
+        return finish({ status: "ambiguous", terminal: question, speak: question, tool: null }, withAssistant(session, question), "aberta");
+      }
+      return await runReview(input, completeness.us, true, session, "completude");
+    }
     if (isClosingUtterance(normalized)) {
       trace.decisao = "encerrar";
       trace.etapa = "deterministico";
@@ -364,17 +387,6 @@ function runReview(
       terminal: speak,
       speak,
       tool: "review_us",
-      conversa: "aberta",
-      dialogo: withAssistant(state, speak),
-    });
-  }
-  if (input.domain !== "imex") {
-    const speak = "O review de US fica na sessão imex.";
-    return Promise.resolve({
-      status: "unavailable",
-      terminal: speak,
-      speak,
-      tool: null,
       conversa: "aberta",
       dialogo: withAssistant(state, speak),
     });
