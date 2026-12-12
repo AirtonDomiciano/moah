@@ -67,7 +67,8 @@ export async function applyDelegation(input: Input, session: VoiceDialogue, text
     // Correcting a proposal changes its fingerprint and needs a new approval.
     const pending = session.delegacaoPendente;
     const changed = pending && (pending.objetivo !== objetivo || pending.us.join(",") !== ids.join(","));
-    if (stage.modo === "propor" || stage.modo === "corrigir" || subject?.solicitado === false || changed) {
+    const confirmingExisting = pending && !changed && stage.modo === "solicitar";
+    if (stage.modo === "propor" || stage.modo === "corrigir" || (subject?.solicitado === false && !confirmingExisting) || changed) {
       session.delegacaoPendente = { id: `prop_${randomUUID()}`, objetivo, us: ids, dominio: "imex", escopo: "analise", expiresAt: input.context.now().getTime() + 5 * 60_000, repetir: repeat };
       return result(`Você quer que eu encaminhe ${labels[objetivo]} das US ${ids.join(" e ")} ao Cursor da IMEX, somente para análise?`, "autorizar");
     }

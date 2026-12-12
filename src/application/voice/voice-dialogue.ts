@@ -1124,7 +1124,7 @@ async function weatherTurn(
 export async function checkDialogueProvider(provider: LlmProvider): Promise<{ pronto: boolean; categoria: string | null }> {
   try {
     const interpretation = await interpretConversation(provider, "pessoal", emptyDialogue(), "O que que você faz?", defaultContextCatalog(), new Date(), "America/Sao_Paulo");
-    return interpretation.etapas.length === 1 && ["responder", "esclarecer"].includes(interpretation.etapas[0]!.tipo)
+    return interpretation.etapas.length === 1 && ["responder", "esclarecer", "capacidades"].includes(interpretation.etapas[0]!.tipo)
       ? { pronto: true, categoria: null } : { pronto: false, categoria: "contrato_invalido" };
   } catch (error) {
     return { pronto: false, categoria: error instanceof DialogueContractError ? "contrato_invalido" : error instanceof LlmProviderError ? (error.httpStatus ? `${error.category}_${error.httpStatus}` : error.category) : "falha_inferencia" };

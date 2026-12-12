@@ -20,3 +20,110 @@ test('contrato rejeita etapa inválida no meio do plano e campos extras', () => 
     assert.throws(() => parseInterpretation({ content: JSON.stringify({ etapas }), toolCalls: [], model: 'fixture' }));
   }
 });
+
+import { executeDialogueTurn, emptyDialogue } from '../src/application/voice/voice-dialogue.js';
+import { pendingState } from './fixtures/voice-conversations.js';
+import { syntheticExecutor, syntheticProbe } from './voice-scenario-runner.js';
+import { cliWorkspace } from './helpers.js';
+import type { LlmProvider } from '../src/domain/llm.js';
+import type { DialogueStage } from '../src/application/conversation/dialogue-interpreter.js';
+import { analysisTasks, executeAnalysisTask } from '../src/infrastructure/review/analysis-tasks.js';
+import fs from 'node:fs';
+import path from 'node:path';
+
+function harness() {
+  const w = cliWorkspace();
+  const sent: Array<{ us: number; objetivo?: string }> = [];
+  let state = emptyDialogue();
+  let calls = 0;
+  const base = { context: { dataDir: w.dataDir, timeZone: 'America/Sao_Paulo', now: () => new Date('2026-12-12T14:00:00Z') }, domain: 'pessoal' as const, google: { clientId: null, clientSecret: null, calendarios: {} }, review: { probe: syntheticProbe, executor: syntheticExecutor(sent) } };
+  return { w, sent, base, get state() { return state; }, set state(value) { state = value; }, get calls() { return calls; }, async turn(text: string, stage: DialogueStage) {
+    const provider: LlmProvider = { id: 'openai-compatible', model: 'fixture', async complete() { calls++; return { provider: 'openai-compatible', model: 'fixture', content: JSON.stringify({ etapas: [stage] }), toolCalls: [] }; } };
+    const result = await executeDialogueTurn({ ...base, text, state, provider }); state = result.dialogo; return result;
+  } };
+}
+test('múltiplos turnos: capacidade, lote, confirmação natural, outra conversa e estado real', async () => {
+  const h = harness();
+  try {
+    await h.turn('Você consegue fazer alguns reviews?', { tipo: 'capacidades', acao: 'review' });
+    await h.turn('A 29728 e a 32265.', { tipo: 'delegar', objetivo: 'review', us: ['29728', '32265'], modo: 'solicitar' });
+    assert.equal(h.sent.length, 0);
+    const pending = h.state.delegacaoPendente!;
+    await h.turn('Isso, pode fazer.', { tipo: 'confirmar', propostaId: pending.id });
+    assert.deepEqual(h.sent.map(x => x.us), [29728, 32265]);
+    await h.turn('Sim.', { tipo: 'confirmar', propostaId: pending.id });
+    assert.equal(h.sent.length, 2);
+    assert.equal(h.state.turns.some(t => t.texto.includes('Diagnóstico sintético')), false);
+    await h.turn('Obrigado.', { tipo: 'encerrar', texto: 'Até depois.' });
+    assert.deepEqual(h.state, emptyDialogue());
+    await h.turn('Pode fazer.', { tipo: 'confirmar', propostaId: pending.id });
+    assert.equal(h.sent.length, 2);
+  } finally { h.w.cleanup(); }
+});
+test('proposta alterada, expirada ou de outra sessão não autoriza execução', async () => {
+  const h = harness();
+  try {
+    h.state = pendingState();
+    const id = h.state.delegacaoPendente!.id;
+    await h.turn('Na verdade, a US32265.', { tipo: 'delegar', objetivo: 'review', us: ['32265'], modo: 'corrigir' });
+    assert.notEqual(h.state.delegacaoPendente?.id, id);
+    await h.turn('Sim.', { tipo: 'confirmar', propostaId: id });
+    assert.equal(h.sent.length, 0);
+    h.state = pendingState(); h.state.delegacaoPendente!.expiresAt = 1;
+    await h.turn('Pode fazer.', { tipo: 'confirmar', propostaId: id });
+    assert.equal(h.sent.length, 0);
+    h.state = { ...pendingState(), dominio: 'imex' };
+    await h.turn('Pode fazer.', { tipo: 'confirmar', propostaId: id });
+    assert.equal(h.sent.length, 0);
+  } finally { h.w.cleanup(); }
+});
+test('alvo inventado ou confirmação com outro número não chega ao executor', async () => {
+  const h = harness();
+  try {
+    await h.turn('Revisa a US29728.', { tipo: 'delegar', objetivo: 'review', us: ['99999'], modo: 'solicitar' });
+    assert.equal(h.sent.length, 0);
+    h.state = pendingState();
+    await h.turn('Sim, a US32265.', { tipo: 'confirmar', propostaId: h.state.delegacaoPendente!.id });
+    assert.equal(h.sent.length, 0);
+  } finally { h.w.cleanup(); }
+});
+test('falha do modelo mantém proposta sem executar; reparo limitado ocorre antes dos efeitos', async () => {
+  const h = harness(); let calls = 0;
+  try {
+    const provider: LlmProvider = { id: 'openai-compatible', model: 'fixture', async complete() { calls++; return { provider: 'openai-compatible', model: 'fixture', toolCalls: [], content: calls === 1 ? '{}' : JSON.stringify({ etapas: [{ tipo: 'confirmar', propostaId: pendingState().delegacaoPendente!.id }] }) }; } };
+    const result = await executeDialogueTurn({ ...h.base, state: pendingState(), text: 'Pode seguir.', provider });
+    assert.equal(calls, 2); assert.equal(h.sent.length, 1); assert.equal(result.status, 'ok');
+    calls = 0;
+    const invalid: LlmProvider = { ...provider, async complete() { calls++; return { provider: 'openai-compatible', model: 'fixture', toolCalls: [], content: '{}' }; } };
+    await executeDialogueTurn({ ...h.base, state: pendingState(), text: 'Pode seguir.', provider: invalid });
+    assert.equal(calls, 2); assert.equal(h.sent.length, 1);
+  } finally { h.w.cleanup(); }
+});
+test('fila privada acompanha sem reenviar após conclusão, perda de worker ou claim repetido', async () => {
+  const h = harness();
+  try {
+    const tasks = analysisTasks(h.w.dataDir, 60000, async () => process.pid);
+    const task = await tasks.start('29728', 'review');
+    assert.equal(task.enviado, false); assert.equal(task.estado, 'aguardando');
+    assert.equal((await tasks.read(task.id))?.estado, 'aguardando');
+    await executeAnalysisTask(h.w.dataDir, task.id, syntheticProbe, syntheticExecutor(h.sent));
+    await executeAnalysisTask(h.w.dataDir, task.id, syntheticProbe, syntheticExecutor(h.sent));
+    assert.equal(h.sent.length, 1);
+    assert.equal((await tasks.read(task.id))?.estado, 'concluido');
+    assert.equal((await tasks.read(task.id))?.enviado, true);
+    assert.equal(fs.statSync(path.join(h.w.dataDir, 'imex', 'analises', `${task.id}.json`)).mode & 0o777, 0o600);
+    const lost = analysisTasks(h.w.dataDir, 60000, async () => 99999999);
+    const interrupted = await lost.start('32265', 'completude');
+    assert.equal((await lost.read(interrupted.id))?.estado, 'interrompido');
+    assert.equal(await tasks.read('../../config'), null);
+    assert.equal(h.sent.length, 1);
+  } finally { h.w.cleanup(); }
+});
+test('agenda sem permissão não lê outra conta, mas preserva assunto e data para esclarecimento', async () => {
+  const h = harness();
+  try {
+    const result = await h.turn('E na Aluai?', { tipo: 'ferramenta', acao: 'agenda', valor: 'amanhã', contexto: 'aluai' });
+    assert.equal(result.status, 'unavailable'); assert.equal(result.tool, null);
+    assert.deepEqual(result.dialogo.consulta, { acao: 'agenda', valor: 'amanhã', contexto: 'aluai' });
+  } finally { h.w.cleanup(); }
+});
