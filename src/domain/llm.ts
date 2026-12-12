@@ -38,11 +38,19 @@ export interface LlmCompletionRequest {
   signal?: AbortSignal;
 }
 
+export interface LlmUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  tokensPerSecond?: number;
+}
+
 export interface LlmCompletion {
   provider: LlmProviderId;
   model: string;
   content: string | null;
   toolCalls: LlmToolCall[];
+  /** Presente só quando o provedor informa os números. Ausência não é zero. */
+  usage?: LlmUsage;
 }
 
 export interface LlmProvider {

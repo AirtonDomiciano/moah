@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../domain/errors.js";
+import { recordAgent } from "../../domain/observability.js";
 import {
   REVIEW_SCOPE,
   reviewExecutionId,
@@ -78,6 +79,26 @@ export function buildReviewPrompt(request: ReviewRequest): string {
 }
 
 export async function delegateReview(input: DelegateReviewInput): Promise<ReviewReport> {
+  const started = Date.now();
+  try {
+    const report = await performReview(input);
+    noteAgent(report.status, Date.now() - started, report.execucao, report.tentativas, report.enviado);
+    return report;
+  } catch (error) {
+    noteAgent("desconhecido", Date.now() - started, input.execucao, 0, false);
+    throw error;
+  }
+}
+
+function noteAgent(status: string, durationMs: number, executionId: string | null, attempts: number, sent: boolean): void {
+  try {
+    recordAgent({ status, durationMs, executionId, attempts, sent });
+  } catch {
+    // Falha de telemetria não muda o relatório do review.
+  }
+}
+
+async function performReview(input: DelegateReviewInput): Promise<ReviewReport> {
   const request = createReviewRequest(input.us, input.execucao);
   if (input.objetivo) request.objetivo = input.objetivo;
   if (input.signal.aborted) {

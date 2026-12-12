@@ -8,6 +8,7 @@ import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile
 import { VoiceSession, type VoicePorts } from "../application/voice/voice-session.js";
 import { isDomain, type Domain } from "../domain/constants.js";
 import { AppError } from "../domain/errors.js";
+import { publishSession, recordVoice } from "../domain/observability.js";
 import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSample } from "../domain/voice.js";
 import { playbackTarget, probeHeadset } from "../infrastructure/audio/audio-probe.js";
 import { loadConfig, resolveReviewSettings } from "../infrastructure/config.js";
@@ -51,6 +52,14 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     rejectUnknown(parsed.options, action === "preparar" ? ["modelo"] : []);
     const model = one(parsed.options, "modelo");
     const result = await voiceReadiness({ configDir: resolveDirs().configDir, env: process.env, preparar: action === "preparar", ...(model ? { modelo: model } : {}) });
+    recordVoice({
+      event: "voice.ready",
+      stage: "readiness",
+      status: result.pronto ? "success" : "error",
+      category: result.categoria,
+      provider: result.provedor,
+      model: result.modelo,
+    });
     printJson(result);
     if (!result.pronto) throw new AppError(result.orientacao, "unavailable");
     return true;
@@ -147,6 +156,14 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     if (microfone !== null) microphoneSelection(microfone);
     const dominio = voiceDomain(one(parsed.options, "dominio"));
     const readiness = await voiceReadiness({ configDir: resolveDirs().configDir, env: process.env });
+    recordVoice({
+      event: "voice.ready",
+      stage: "readiness",
+      status: readiness.pronto ? "success" : "error",
+      category: readiness.categoria,
+      provider: readiness.provedor,
+      model: readiness.modelo,
+    });
     if (!readiness.pronto) {
       process.stderr.write(`${JSON.stringify({ evento: "preparo_voz", ...readiness })}\n`);
       throw new AppError(readiness.orientacao, "unavailable");
@@ -217,6 +234,8 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     const dominio = voiceDomain(one(parsed.options, "dominio"));
     const sink = await playbackTarget(loadConfig(resolveDirs().configDir).voz.saida);
     const duration = one(parsed.options, "duracao");
+    publishSession(process.env);
+    recordVoice({ event: "voice.microphone", stage: "microphone", status: "success", result: choice, domain: dominio });
     await runVoiceScript(process.env, "escutar.py", [
       "--habilitar",
       "sim",

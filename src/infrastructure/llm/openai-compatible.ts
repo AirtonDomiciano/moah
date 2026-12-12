@@ -1,6 +1,6 @@
 import { AppError } from "../../domain/errors.js";
 import { LlmProviderError } from "../../domain/llm.js";
-import type { LlmCompletion, LlmCompletionRequest, LlmProvider, LlmToolCall } from "../../domain/llm.js";
+import type { LlmCompletion, LlmCompletionRequest, LlmProvider, LlmToolCall, LlmUsage } from "../../domain/llm.js";
 
 export interface OpenAiCompatibleOptions {
   baseUrl: string;
@@ -69,7 +69,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     } catch {
       throw new LlmProviderError("A resposta do modelo não é JSON.", "resposta_invalida");
     }
-    return { provider: this.id, model: this.model, ...readCompletion(body) };
+    const usage = readUsage(body);
+    return { provider: this.id, model: this.model, ...readCompletion(body), ...(usage ? { usage } : {}) };
   }
 }
 
@@ -128,6 +129,32 @@ function readToolCall(value: unknown, index: number): LlmToolCall {
   }
   const id = typeof record.id === "string" && record.id.trim() !== "" ? record.id : `call_${index}`;
   return { id, name: name.trim(), arguments: (fn as { arguments?: unknown }).arguments ?? {} };
+}
+
+function readUsage(body: unknown): LlmUsage | null {
+  if (typeof body !== "object" || body === null) return null;
+  const record = body as { usage?: unknown; eval_count?: unknown; eval_duration?: unknown; prompt_eval_count?: unknown };
+  const usage: LlmUsage = {};
+  if (typeof record.usage === "object" && record.usage !== null) {
+    const tokens = record.usage as { prompt_tokens?: unknown; completion_tokens?: unknown };
+    const input = tokenCount(tokens.prompt_tokens);
+    const output = tokenCount(tokens.completion_tokens);
+    if (input !== null) usage.inputTokens = input;
+    if (output !== null) usage.outputTokens = output;
+  }
+  const evalCount = tokenCount(record.eval_count);
+  const promptCount = tokenCount(record.prompt_eval_count);
+  if (usage.outputTokens === undefined && evalCount !== null) usage.outputTokens = evalCount;
+  if (usage.inputTokens === undefined && promptCount !== null) usage.inputTokens = promptCount;
+  if (typeof record.eval_duration === "number" && record.eval_duration > 0 && evalCount !== null) {
+    usage.tokensPerSecond = evalCount / (record.eval_duration / 1_000_000_000);
+  }
+  return usage.inputTokens !== undefined || usage.outputTokens !== undefined || usage.tokensPerSecond !== undefined ? usage : null;
+}
+
+function tokenCount(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return value;
 }
 
 function connectionError(error: unknown): AppError {
