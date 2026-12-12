@@ -5,6 +5,7 @@ import test from "node:test";
 import { voiceReadiness } from "../src/bootstrap/voice-readiness.js";
 import { emptyDialogue, executeDialogueTurn } from "../src/application/voice/voice-dialogue.js";
 import { OpenAiCompatibleProvider } from "../src/infrastructure/llm/openai-compatible.js";
+import { DIALOGUE_SCHEMA } from "../src/application/conversation/dialogue-interpreter.js";
 import { LlmProviderError } from "../src/domain/llm.js";
 import { cliWorkspace, runCli } from "./helpers.js";
 
@@ -18,7 +19,7 @@ function fakeFetch(options: { status?: number; content?: unknown; noModels?: boo
     if (options.failure) throw new DOMException("segredo-sintetico", options.failure);
     if (String(url).endsWith("/api/tags")) return new Response(JSON.stringify({ models: options.noModels ? [] : [{ name: model }] }));
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    assert.deepEqual(body.response_format, { type: "json_object" });
+    assert.deepEqual(body.response_format, { type: "json_schema", json_schema: { ...DIALOGUE_SCHEMA, strict: true } });
     assert.equal(body.reasoning_effort, "none");
     return new Response(JSON.stringify(options.content ?? good), { status: options.status ?? 200 });
   }) as typeof fetch;

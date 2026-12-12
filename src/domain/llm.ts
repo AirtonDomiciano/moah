@@ -35,6 +35,7 @@ export interface LlmCompletionRequest {
   messages: LlmMessage[];
   tools: LlmToolDefinition[];
   responseFormat?: "json";
+  responseSchema?: { name: string; schema: Record<string, unknown> };
   signal?: AbortSignal;
 }
 

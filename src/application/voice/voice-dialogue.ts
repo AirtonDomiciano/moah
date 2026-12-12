@@ -1,7 +1,8 @@
 /** Contexto temporário de uma sessão de voz. Não é a memória persistente. */
 
 import fs from "node:fs";
-import type { Domain } from "../../domain/constants.js";
+import type { AnalysisTasks } from "../../domain/dialogue-actions.js";
+import { isDomain, type Domain } from "../../domain/constants.js";
 import type { GoogleConfig, YogurtConfig } from "../../infrastructure/config.js";
 import type { YogurtCall } from "../../infrastructure/yogurt/client.js";
 import { LlmProviderError } from "../../domain/llm.js";
@@ -29,7 +30,6 @@ import {
   ambiguousProposalQuestion,
   judgeUnclearSpeech,
   reviewConfirmationQuestion,
-  type ReviewProposal,
 } from "../conversation/utterance-interpretation.js";
 import { REMINDER_INCOMPLETE_SPEECH, parseLocalReminder } from "../reminders/index.js";
 import {
@@ -38,10 +38,8 @@ import {
   AGENDA_UNQUERIED_SPEECH,
   agendaHintFromToolValue,
   answerAgendaQuestion,
-  parseAgendaPending,
   planAgendaTurn,
   statesScheduleFact,
-  type AgendaPending,
   type AgendaToolHint,
 } from "../agenda/agenda-voice.js";
 import type { VoiceModelFailure } from "./model-resolution.js";
@@ -55,68 +53,19 @@ import {
 } from "../conversation/context-catalog.js";
 import { isInstantClockRequest, resolveVoiceIntent, VOICE_COMMAND_UNAVAILABLE_SPEECH, type VoiceRequestResult } from "./voice-request.js";
 
-import { asksCurrentPublicFact, claimsFreshFact, conversationPrompt, interpretationPayload } from "../conversation/dialogue-context.js";
-import { asksWeather, answerWeather, weatherIsFresh, parseWeatherSnapshot, type WeatherSnapshot } from "../agenda/weather-dialogue.js";
+import { asksCurrentPublicFact, claimsFreshFact } from "../conversation/dialogue-context.js";
+import { asksWeather, answerWeather, weatherIsFresh } from "../agenda/weather-dialogue.js";
 import { completenessIntent } from "../../domain/completeness.js";
 
+import { DialogueContractError, interpretConversation, type ConversationInterpretation, type DialogueStage } from "../conversation/dialogue-interpreter.js";
+
+import { emptyDialogue, cloneDialogue, parseDialogue, finish, pushTurn, withAssistant, type VoiceDialogue, type DialogueDecision } from "../conversation/dialogue-state.js";
+import { applyDelegation } from "../actions/dialogue-delegation.js";
+export { emptyDialogue } from "../conversation/dialogue-state.js";
+export type { VoiceDialogue } from "../conversation/dialogue-state.js";
 export { normalizeUtterance };
 
 export const SESSION_FAREWELL = "Até depois.";
-
-export interface DialogueTurn {
-  papel: "usuario" | "moah";
-  texto: string;
-}
-
-export interface MeaningClarification {
-  pergunta: string;
-  hipotese: string | null;
-}
-
-export interface DialogueOutcome {
-  ferramenta: string | null;
-  status: string;
-  resumo: string;
-}
-
-export interface VoiceDialogue {
-  turns: DialogueTurn[];
-  assunto: string | null;
-  us: string | null;
-  projeto: string | null;
-  pergunta: "us" | null;
-  proposta: ReviewProposal | null;
-  propostaGeral?: string | null;
-  esclarecimento: MeaningClarification | null;
-  ultimoResultado: DialogueOutcome | null;
-  clima?: WeatherSnapshot | null;
-  aguardandoCidade?: boolean;
-  diaClimaPendente?: 0 | 1;
-  falhaModelo?: string | null;
-  agendaPendente?: AgendaPending | null;
-  acoes: string[];
-}
-
-export type DialogueDecision =
-  | { kind: "end"; speak: string | null; state: VoiceDialogue }
-  | { kind: "ask"; speak: string; state: VoiceDialogue }
-  | { kind: "review"; us: string; repetir: boolean; state: VoiceDialogue }
-  | { kind: "pending-us"; us: string; state: VoiceDialogue }
-  | { kind: "forward"; text: string; state: VoiceDialogue };
-
-export function emptyDialogue(): VoiceDialogue {
-  return {
-    turns: [],
-    assunto: null,
-    us: null,
-    projeto: null,
-    pergunta: null,
-    proposta: null,
-    esclarecimento: null,
-    ultimoResultado: null,
-    acoes: [],
-  };
-}
 
 export function readDialogueFile(file: string): VoiceDialogue {
   if (!fs.existsSync(file)) {
@@ -244,6 +193,8 @@ export async function executeDialogueTurn(input: {
   yogurtReader?: YogurtCall;
   fetchImpl?: typeof fetch;
   review?: { probe: ReviewProbe; executor: ReviewExecutor } | null;
+  tasks?: AnalysisTasks;
+  agendaDomains?: readonly Domain[];
 }): Promise<VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue }> {
   if (telemetryActive()) beginTurn();
   const started = Date.now();
@@ -257,12 +208,18 @@ export async function executeDialogueTurn(input: {
     resultadoAgenda: "nenhuma",
     quantidade: null as number | null,
     codigoTransporte: null as string | null,
+    interpretacaoMs: 0,
+    execucaoMs: 0,
+    ferramenta: null as string | null,
+    contexto: input.domain as string,
+    confirmacao: false,
   };
   let text = input.text;
-  let session = cloneDialogue(input.state);
+  let session = input.state.dominio && input.state.dominio !== input.domain ? emptyDialogue() : cloneDialogue(input.state);
+  session.dominio = input.domain;
   try {
     const normalized = stripWake(normalizeUtterance(text));
-    const completeness = completenessIntent(text, session);
+    const completeness = !input.provider ? completenessIntent(text, session) : null;
     if (completeness) {
       trace.decisao = "completude";
       trace.etapa = "ferramenta";
@@ -306,6 +263,8 @@ export async function executeDialogueTurn(input: {
       // Exact, local clock requests do not need model interpretation. Treat
       // them as a topic change and discard pending conversational proposals.
       session.propostaGeral = null;
+      session.delegacaoPendente = null;
+      session.delegacaoAssunto = null;
       session.esclarecimento = null;
       session.assunto = null;
       trace.decisao = "relogio";
@@ -330,26 +289,17 @@ export async function executeDialogueTurn(input: {
     }
     const meaningOpen = Boolean(session.esclarecimento);
     const authorizesTool = /^(pode fazer|confirmo)$/.test(normalized) || (/^(sim|isso)$/.test(normalized) && !meaningOpen);
-    if (session.propostaGeral && authorizesTool) {
+    if (!input.provider && session.propostaGeral && authorizesTool) {
       text = session.propostaGeral;
       session.propostaGeral = null;
       session.esclarecimento = null;
-    } else if (input.provider && !isClosingUtterance(normalized) && !mentionsReview(normalized) && !session.proposta) {
+    } else if (input.provider) {
+      let interpretation: ConversationInterpretation | null = null;
+      const interpretationStarted = Date.now();
       try {
-        const interpretation = await interpretConversation(input.provider, input.domain, session, text, input.catalogo ?? defaultContextCatalog(), input.context.now(), input.context.timeZone);
+        interpretation = await interpretConversation(input.provider, input.domain, session, text, input.catalogo ?? defaultContextCatalog(), input.context.now(), input.context.timeZone);
         session.falhaModelo = null;
         trace.modelo = interpretation.modelo ?? trace.modelo;
-        const applied = await applyConversation(input, session, text, normalized, interpretation);
-        trace.origem = applied.origem ?? "modelo";
-        trace.decisao = applied.decisao;
-        trace.etapa = applied.etapa ?? "inferencia";
-        trace.categoria = null;
-        if (applied.agenda) {
-          trace.consultaAgenda = applied.agenda.consultou ? "sim" : "nao";
-          trace.resultadoAgenda = applied.agenda.resultado;
-          trace.quantidade = applied.agenda.quantidade;
-        }
-        return applied.result;
       } catch (error) {
         const contrato = error instanceof DialogueContractError;
         trace.origem = "deterministico";
@@ -357,6 +307,41 @@ export async function executeDialogueTurn(input: {
         trace.codigoTransporte = error instanceof LlmProviderError ? error.transportCode ?? null : null;
         trace.etapa = contrato ? "contrato" : "inferencia";
         session.propostaGeral = null;
+        // A failed model never authorizes a pending action through a fallback parser.
+        if (session.delegacaoPendente || session.proposta) {
+          const speak = degradationSpeech(trace.categoria);
+          return finish({ status: "unavailable", terminal: speak, speak, tool: null }, session, "aberta");
+        }
+      } finally {
+        trace.interpretacaoMs = Date.now() - interpretationStarted;
+      }
+      if (interpretation) {
+        const executionStarted = Date.now();
+        try {
+          const applied = await applyConversation(input, session, text, normalized, interpretation);
+          trace.execucaoMs = Date.now() - executionStarted;
+          trace.origem = applied.origem ?? "modelo";
+          trace.decisao = applied.decisao;
+          trace.etapa = applied.etapa ?? (applied.result.tool ? "ferramenta" : "inferencia");
+          trace.ferramenta = applied.result.tool;
+          trace.contexto = applied.result.dialogo.consulta?.contexto ?? input.domain;
+          trace.confirmacao = Boolean(applied.result.dialogo.delegacaoPendente || applied.result.dialogo.propostaGeral);
+          trace.categoria = null;
+          if (applied.agenda) {
+            trace.consultaAgenda = applied.agenda.consultou ? "sim" : "nao";
+            trace.resultadoAgenda = applied.agenda.resultado;
+            trace.quantidade = applied.agenda.quantidade;
+          }
+          return applied.result;
+        } catch (error) {
+          if (!(error instanceof DialogueContractError)) {
+            throw error;
+          }
+          trace.origem = "deterministico";
+          trace.categoria = "contrato_invalido";
+          trace.etapa = "contrato";
+          session.propostaGeral = null;
+        }
       }
     }
     const deterministic = await runDeterministic(input, session, text, trace.categoria);
@@ -368,6 +353,11 @@ export async function executeDialogueTurn(input: {
       trace.quantidade = deterministic.agenda.quantidade;
     }
     return deterministic.result;
+  } catch {
+    trace.categoria = "falha_interna";
+    trace.etapa = "execucao";
+    const speak = "Não consegui concluir este pedido. Podemos consultar o estado antes de tentar novamente.";
+    return finish({ status: "unavailable", terminal: speak, speak, tool: null }, session, "aberta");
   } finally {
     try {
       recordDialogue({
@@ -396,6 +386,7 @@ export async function executeDialogueTurn(input: {
         categoria: trace.categoria,
         consultaAgenda: trace.consultaAgenda,
         resultadoAgenda: trace.resultadoAgenda,
+        ...(process.env.MOAH_DIALOGUE_DIAGNOSTICS === "1" ? { interpretacaoMs: trace.interpretacaoMs, execucaoMs: trace.execucaoMs, ferramenta: trace.ferramenta, contexto: trace.contexto, confirmacao: trace.confirmacao } : {}),
         ...(trace.codigoTransporte ? { codigoTransporte: trace.codigoTransporte } : {}),
       };
       if (trace.quantidade !== null) {
@@ -535,37 +526,6 @@ function speakReview(report: ReviewReport): string {
   return `Review da US ${report.us} ficou ${report.status}.`;
 }
 
-function finish(
-  result: VoiceRequestResult,
-  state: VoiceDialogue,
-  conversa: "aberta" | "encerrada",
-): VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue } {
-  if (conversa === "encerrada") return { ...result, conversa, dialogo: emptyDialogue() };
-  const spoken = result.speak ?? result.terminal;
-  const dialogo = spoken ? withAssistant(state, spoken) : cloneDialogue(state);
-  dialogo.ultimoResultado = {
-    ferramenta: result.tool,
-    status: result.status,
-    resumo: spoken.slice(0, 400),
-  };
-  return { ...result, conversa, dialogo };
-}
-
-function withAssistant(state: VoiceDialogue, texto: string): VoiceDialogue {
-  const next = cloneDialogue(state);
-  const turns: DialogueTurn[] = [...next.turns, { papel: "moah", texto }];
-  next.turns = turns.slice(-12);
-  return next;
-}
-
-function pushTurn(state: VoiceDialogue, usuario: string, moah: string | null): VoiceDialogue {
-  const turns: DialogueTurn[] = [...state.turns, { papel: "usuario", texto: usuario }];
-  if (moah) {
-    turns.push({ papel: "moah", texto: moah });
-  }
-  return { ...state, turns: turns.slice(-12) };
-}
-
 function remember(state: VoiceDialogue, norm: string): VoiceDialogue {
   const next = cloneDialogue(state);
   const ids = extractWorkItemIds(norm);
@@ -691,103 +651,6 @@ async function clarifyUnclear(
   return { kind: "ask", speak: judged.speak, state: withAssistant(next, judged.speak) };
 }
 
-function cloneDialogue(state: VoiceDialogue): VoiceDialogue {
-  return {
-    turns: state.turns.map((turn) => ({ ...turn })),
-    assunto: state.assunto,
-    us: state.us,
-    projeto: state.projeto,
-    pergunta: state.pergunta,
-    proposta: state.proposta ?? null,
-    acoes: [...state.acoes],
-    propostaGeral: state.propostaGeral ?? null,
-    esclarecimento: state.esclarecimento
-      ? { pergunta: state.esclarecimento.pergunta, hipotese: state.esclarecimento.hipotese }
-      : null,
-    ultimoResultado: state.ultimoResultado ? { ...state.ultimoResultado } : null,
-    clima: state.clima ? { ...state.clima } : null,
-    aguardandoCidade: state.aguardandoCidade ?? false,
-    diaClimaPendente: state.diaClimaPendente ?? 0,
-    falhaModelo: state.falhaModelo ?? null,
-    agendaPendente: state.agendaPendente ? { ...state.agendaPendente } : null,
-  };
-}
-
-function parseDialogue(value: unknown): VoiceDialogue {
-  if (!value || typeof value !== "object") {
-    return emptyDialogue();
-  }
-  const record = value as Record<string, unknown>;
-  const turns: DialogueTurn[] = Array.isArray(record.turns)
-    ? record.turns.flatMap((turn): DialogueTurn[] => {
-        if (!turn || typeof turn !== "object") {
-          return [];
-        }
-        const item = turn as Record<string, unknown>;
-        const papel = item.papel === "usuario" || item.papel === "moah" ? item.papel : null;
-        if (papel === null || typeof item.texto !== "string") {
-          return [];
-        }
-        return [{ papel, texto: item.texto }];
-      })
-    : [];
-  return {
-    turns: turns.slice(-12),
-    assunto: typeof record.assunto === "string" ? record.assunto : null,
-    us: typeof record.us === "string" ? record.us : null,
-    projeto: typeof record.projeto === "string" ? record.projeto : null,
-    pergunta: record.pergunta === "us" ? "us" : null,
-    proposta: parseProposal(record.proposta),
-    propostaGeral: typeof record.propostaGeral === "string" ? record.propostaGeral : null,
-    esclarecimento: parseClarification(record.esclarecimento),
-    ultimoResultado: parseOutcome(record.ultimoResultado),
-    clima: parseWeatherSnapshot(record.clima),
-    aguardandoCidade: record.aguardandoCidade === true,
-    diaClimaPendente: record.diaClimaPendente === 1 ? 1 : 0,
-    falhaModelo: typeof record.falhaModelo === "string" ? record.falhaModelo.slice(0, 80) : null,
-    agendaPendente: parseAgendaPending(record.agendaPendente),
-    acoes: Array.isArray(record.acoes) ? record.acoes.filter((item): item is string => typeof item === "string") : [],
-  };
-}
-
-function parseClarification(value: unknown): MeaningClarification | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  if (typeof record.pergunta !== "string" || !record.pergunta.trim() || record.pergunta.length > 400) {
-    return null;
-  }
-  const hipotese = typeof record.hipotese === "string" && record.hipotese.trim() ? record.hipotese.slice(0, 240) : null;
-  return { pergunta: record.pergunta, hipotese };
-}
-
-function parseOutcome(value: unknown): DialogueOutcome | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  if (typeof record.status !== "string" || typeof record.resumo !== "string") {
-    return null;
-  }
-  return {
-    ferramenta: typeof record.ferramenta === "string" ? record.ferramenta.slice(0, 80) : null,
-    status: record.status.slice(0, 40),
-    resumo: record.resumo.slice(0, 400),
-  };
-}
-
-function parseProposal(value: unknown): ReviewProposal | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  if (record.intencao !== "review_us" || typeof record.us !== "string" || !/^[1-9]\d{2,8}$/.test(record.us)) {
-    return null;
-  }
-  return { intencao: "review_us", us: record.us };
-}
-
 function isClosingUtterance(norm: string): boolean {
   if (isQuestionAbout(norm)) return false;
   // Match the whole utterance: courtesy must never swallow a following request.
@@ -846,21 +709,6 @@ function onlyWorkItem(norm: string): string | null {
   return match?.[1] ?? null;
 }
 
-
-class DialogueContractError extends Error {
-  constructor() {
-    super("contrato");
-  }
-}
-
-type DialogueStage =
-  | { tipo: "responder"; texto: string }
-  | { tipo: "esclarecer"; texto: string; hipotese: string | null }
-  | { tipo: "encerrar"; texto: string }
-  | { tipo: "recuperar"; contextos: string[]; consulta: string }
-  | { tipo: "ferramenta"; acao: string; valor: string; agenda?: AgendaToolHint };
-
-type ConversationInterpretation = { etapas: DialogueStage[]; modelo: string | null };
 
 function onlyStage<T extends DialogueStage["tipo"]>(
   interpretation: ConversationInterpretation,
@@ -972,8 +820,8 @@ async function runDeterministic(
   categoria: string | null,
 ): Promise<DialogueOutcomePlan> {
   let decision = interpretUtterance(session, text, { context: input.context, domain: input.domain });
-  if (decision.kind === "forward" && mayNeedInterpretation(stripWake(normalizeUtterance(input.text)))) {
-    decision = await clarifyUnclear(input.domain, text, decision.state, input.provider);
+  if (decision.kind === "forward" && !input.provider && !isTopicChange(resolveVoiceIntent(input.context, input.domain, text)) && mayNeedInterpretation(stripWake(normalizeUtterance(input.text)))) {
+    decision = await clarifyUnclear(input.domain, text, decision.state, null);
   }
   if (decision.kind === "end") {
     return {
@@ -1065,16 +913,29 @@ async function applyConversation(
   normalized: string,
   interpretation: ConversationInterpretation,
 ): Promise<DialogueOutcomePlan> {
+  const action = await applyDelegation(input, session, text, interpretation);
+  if (action) return action;
+  if (onlyStage(interpretation, "capacidades")) {
+    const speak = catalogSpeech(input.domain, input.catalogo);
+    return { decisao: "capacidades", result: finish({ status: "ok", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta") };
+  }
+  const legacyReview = onlyStage(interpretation, "ferramenta");
+  if (legacyReview?.acao === "review") {
+    return (await applyDelegation(input, session, text, { modelo: interpretation.modelo, etapas: [{ tipo: "delegar", objetivo: "review", us: extractWorkItemIds(legacyReview.valor), modo: "propor" }] }))!;
+  }
   const hint = isOtherCapability(normalized) ? null : agendaHint(interpretation);
-  const planned = await takeAgendaTurn(input, session, text, true, hint);
-  if (planned) {
-    return planned;
+  const structuredAgenda = interpretation.etapas.some((etapa) => etapa.tipo === "ferramenta" && etapa.acao === "agenda" && !etapa.parametros && Boolean(etapa.contexto) && etapa.valor.trim().length > 0);
+  if (!structuredAgenda) {
+    const planned = await takeAgendaTurn(input, session, text, true, hint);
+    if (planned) {
+      return planned;
+    }
   }
   const safeClose = interpretation.etapas.find((etapa): etapa is Extract<DialogueStage, { tipo: "encerrar" }> =>
     etapa.tipo === "encerrar" && !statesScheduleFact(etapa.texto));
   const factual = interpretation.etapas.some((etapa) =>
     (etapa.tipo === "responder" || etapa.tipo === "esclarecer") && statesScheduleFact(etapa.texto));
-  if (factual && safeClose) {
+  if (!structuredAgenda && factual && safeClose) {
     return {
       decisao: "encerrar",
       origem: "deterministico",
@@ -1090,7 +951,7 @@ async function applyConversation(
       },
     };
   }
-  if (factual) {
+  if (!structuredAgenda && factual) {
     session.propostaGeral = null;
     session.esclarecimento = null;
     return {
@@ -1103,7 +964,7 @@ async function applyConversation(
   }
   const dialogue = {
     modelo: interpretation.modelo,
-    etapas: interpretation.etapas.filter((etapa) => !(etapa.tipo === "ferramenta" && etapa.acao === "agenda")),
+    etapas: interpretation.etapas.filter((etapa) => !(etapa.tipo === "ferramenta" && etapa.acao === "agenda" && etapa.parametros)),
   };
   if (dialogue.etapas.length === 0) {
     throw new DialogueContractError();
@@ -1217,11 +1078,18 @@ async function executePlan(
   let toolStatus: VoiceRequestResult["status"] = "ok";
   let toolName: string | null = null;
   let bloqueio: string | null = null;
+  let agendaDiag: VoiceRequestResult["agenda"] | undefined;
   for (const etapa of tools) {
-    const spec = toolSpec(etapa.acao);
-    if (etapa.acao === "agenda") {
+    const target = etapa.contexto ?? input.domain;
+    if (!isDomain(target)) { bloqueio = "Esse contexto não está cadastrado."; continue; }
+    const allowed = etapa.acao === "agenda" ? (input.agendaDomains ?? [input.domain]).includes(target) : target === input.domain;
+    // Context selection never grants access. Only the caller's trusted configuration can.
+    if (!allowed) {
+      session.consulta = { acao: etapa.acao, valor: etapa.valor, contexto: target };
+      bloqueio = "Não tenho acesso autorizado a esse contexto nesta chamada.";
       continue;
     }
+    const spec = toolSpec(etapa.acao);
     if (!spec) {
       bloqueio = "Essa capacidade não existe.";
       continue;
@@ -1259,7 +1127,7 @@ async function executePlan(
     }
     const result = await answerSpokenRequest({
       context: input.context,
-      domain: input.domain,
+      domain: target,
       text: phrase,
       google: input.google,
       provider: null,
@@ -1278,6 +1146,10 @@ async function executePlan(
     }
     toolStatus = result.status;
     toolName = result.tool;
+    if (result.agenda) {
+      agendaDiag = result.agenda;
+    }
+    session.consulta = { acao: etapa.acao, valor: etapa.valor, contexto: target };
   }
   const partes = [
     ...access.lidos.map((item) => item.texto),
@@ -1319,135 +1191,32 @@ async function executePlan(
   const failed = toolStatus === "unavailable" || toolStatus === "denied";
   return {
     decisao: access.lidos.length > 0 && !toolName ? "contexto" : failed ? "falha" : "pedido",
-    result: finish({ status: failed ? "unavailable" : "ok", terminal: speak, speak, tool: toolName }, state, "aberta"),
+    ...(agendaDiag ? { agenda: { consultou: agendaDiag.consultou, resultado: agendaDiag.resultado, quantidade: agendaDiag.quantidade }, etapa: "ferramenta", origem: "modelo" as const } : {}),
+    result: finish({
+      status: failed ? "unavailable" : "ok",
+      terminal: speak,
+      speak,
+      tool: toolName,
+      ...(agendaDiag ? { agenda: agendaDiag } : {}),
+    }, state, "aberta"),
   };
 }
 
-/** Uma inferência limitada. O modelo não recebe ferramentas e não executa nada. */
-async function interpretConversation(
-  provider: LlmProvider,
-  domain: Domain,
-  state: VoiceDialogue,
-  text: string,
-  catalog: ContextCatalog,
-  now: Date,
-  timeZone: string,
-): Promise<ConversationInterpretation> {
-  const result = await provider.complete({
-    tools: [],
-    responseFormat: "json",
-    messages: [
-      { role: "system", content: conversationPrompt() },
-      ...(asksCurrentPublicFact(stripWake(normalizeUtterance(text))) ? [] : state.turns.slice(-8)).map((turn) => ({
-        role: turn.papel === "usuario" ? ("user" as const) : ("assistant" as const),
-        content: state.clima && !weatherIsFresh(state.clima, now) && turn.texto === state.clima.resumo
-          ? "A previsão anterior expirou. Consulte novamente antes de afirmar o clima atual."
-          : turn.texto.slice(0, 700),
-      })),
-      {
-        role: "user",
-        content: JSON.stringify(interpretationPayload(domain, state, text, catalog, now, timeZone)),
-      },
-    ],
-  });
-  if (result.toolCalls.length || !result.content || result.content.length > 12000) {
-    throw new DialogueContractError();
-  }
-  let value: unknown;
-  try {
-    const start = result.content.indexOf("{");
-    const end = result.content.lastIndexOf("}");
-    if (start < 0 || end <= start) {
-      throw new DialogueContractError();
-    }
-    value = JSON.parse(result.content.slice(start, end + 1)) as unknown;
-  } catch (error) {
-    if (error instanceof DialogueContractError) {
-      throw error;
-    }
-    throw new DialogueContractError();
-  }
-  if (!value || typeof value !== "object") {
-    throw new DialogueContractError();
-  }
-  const record = value as Record<string, unknown>;
-  const etapas = parseStages(record);
-  if (etapas.length === 0 || etapas.length > 4) {
-    throw new DialogueContractError();
-  }
-  return { etapas, modelo: result.model || null };
-}
-
-function parseStages(record: Record<string, unknown>): DialogueStage[] {
-  if (Array.isArray(record.etapas)) {
-    return record.etapas.flatMap((item) => parseStage(item));
-  }
-  if ((record.kind === "reply" || record.kind === "end") && typeof record.text === "string") {
-    const texto = record.text.trim();
-    if (!texto || texto.length > 700) {
-      return [];
-    }
-    return [{ tipo: record.kind === "end" ? "encerrar" : "responder", texto }];
-  }
-  if (record.kind === "clarify" && typeof record.text === "string") {
-    const texto = record.text.trim();
-    if (!texto || texto.length > 400) {
-      return [];
-    }
-    const hipotese = typeof record.hipotese === "string" && record.hipotese.trim() ? record.hipotese.trim().slice(0, 240) : null;
-    return [{ tipo: "esclarecer", texto, hipotese }];
-  }
-  if (record.kind === "context" && typeof record.contexto === "string") {
-    return [{ tipo: "recuperar", contextos: [record.contexto], consulta: "" }];
-  }
-  if (record.kind === "request" && typeof record.action === "string") {
-    return toolStage(record.action, record.value);
-  }
-  return [];
-}
-
-function parseStage(value: unknown): DialogueStage[] {
-  if (!value || typeof value !== "object") {
-    return [];
-  }
-  const stage = value as Record<string, unknown>;
-  if (stage.tipo === "responder" || stage.tipo === "encerrar") {
-    if (typeof stage.texto !== "string" || !stage.texto.trim() || stage.texto.length > 700) {
-      return [];
-    }
-    return [{ tipo: stage.tipo, texto: stage.texto.trim() }];
-  }
-  if (stage.tipo === "esclarecer" && typeof stage.texto === "string" && stage.texto.trim() && stage.texto.length <= 400) {
-    const hipotese = typeof stage.hipotese === "string" && stage.hipotese.trim() ? stage.hipotese.trim().slice(0, 240) : null;
-    return [{ tipo: "esclarecer", texto: stage.texto.trim(), hipotese }];
-  }
-  if (stage.tipo === "recuperar" && Array.isArray(stage.contextos)) {
-    const contextos = stage.contextos.filter((item): item is string => typeof item === "string").slice(0, 3);
-    const consulta = typeof stage.consulta === "string" ? stage.consulta.slice(0, 200) : "";
-    return [{ tipo: "recuperar", contextos, consulta }];
-  }
-  if (stage.tipo === "ferramenta" && typeof stage.acao === "string") {
-    return toolStage(stage.acao, stage.valor);
-  }
-  return [];
-}
-
-function toolStage(action: string, value: unknown): DialogueStage[] {
-  if (action === "agenda") {
-    const agenda = agendaHintFromToolValue(value);
-    return agenda ? [{ tipo: "ferramenta", acao: "agenda", valor: "", agenda }] : [];
-  }
-  if (typeof value === "string" && value.length <= 1000) {
-    return [{ tipo: "ferramenta", acao: action, valor: value }];
-  }
-  return [];
-}
 
 function agendaHint(interpretation: ConversationInterpretation): AgendaToolHint | null {
   for (const etapa of interpretation.etapas) {
-    if (etapa.tipo === "ferramenta" && etapa.acao === "agenda" && etapa.agenda) {
-      return etapa.agenda;
+    if (etapa.tipo !== "ferramenta" || etapa.acao !== "agenda") {
+      continue;
     }
+    const fromValue = agendaHintFromToolValue(etapa.parametros ?? etapa.valor);
+    const fromContext = etapa.contexto && isDomain(etapa.contexto) ? etapa.contexto : null;
+    if (!fromValue && !fromContext) {
+      return null;
+    }
+    return {
+      dataTexto: fromValue?.dataTexto ?? null,
+      dominio: fromValue?.dominio ?? fromContext,
+    };
   }
   return null;
 }

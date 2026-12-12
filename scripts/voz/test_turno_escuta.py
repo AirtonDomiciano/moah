@@ -282,7 +282,7 @@ def _self_test() -> None:
     # Sem modelo a sessão permanece aberta: a fala seguinte vira outro turno e o silêncio devolve a espera.
     assert fases.count("ouvindo") == 3, fases
     assert fases[-1] == "aguardando", fases
-    recusa = "Ainda não tenho um modelo conectado para conversar livremente."
+    recusa = "Não estou conseguindo conversar agora. Preciso de um ajuste para voltar a responder."
     assert saida.count(recusa) == 2
     assert falas[0] == "Opa, Airton! Pode falar."
     assert falas[1].startswith(recusa) and falas[2].startswith(recusa)
