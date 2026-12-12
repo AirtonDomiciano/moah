@@ -644,7 +644,7 @@ test("contrato inválido fica no diagnóstico e conversa recupera sem menu de co
   let calls = 0;
   const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete() {
     calls++;
-    return { provider: "openai-compatible", model: "fixture", content: calls === 1 ? "resposta fora do contrato" : '{"etapas":[{"tipo":"responder","texto":"Uma API conecta sistemas."}]}', toolCalls: [] };
+    return { provider: "openai-compatible", model: "fixture", content: calls <= 2 ? "resposta fora do contrato" : '{"etapas":[{"tipo":"responder","texto":"Uma API conecta sistemas."}]}', toolCalls: [] };
   } };
   const base = { context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date() }, domain: "pessoal" as const, google: { clientId: null, clientSecret: null, calendarios: {} }, provider };
   try {

@@ -41,8 +41,9 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         body: JSON.stringify({
           model: this.model,
           messages: request.messages.map(toWireMessage),
-          ...(request.responseFormat === "json" ? { response_format: { type: "json_object" } } : {}),
-          ...(request.responseFormat === "json" && /^http:\/\/(127\.0\.0\.1|localhost):11434\/v1$/.test(this.baseUrl) ? { reasoning_effort: "none" } : {}),
+          ...(request.responseSchema ? { response_format: { type: "json_schema", json_schema: { ...request.responseSchema, strict: true } }, temperature: 0 }
+            : request.responseFormat === "json" ? { response_format: { type: "json_object" } } : {}),
+          ...((request.responseFormat === "json" || request.responseSchema) && /^http:\/\/(127\.0\.0\.1|localhost):11434\/v1$/.test(this.baseUrl) ? { reasoning_effort: "none" } : {}),
           ...(request.tools.length ? { tools: request.tools.map((tool) => ({
             type: "function",
             function: { name: tool.name, description: tool.description, parameters: tool.parameters },
@@ -148,7 +149,7 @@ function safeTransportCode(error: unknown): string | null {
   let current = error;
   for (let depth = 0; depth < 4 && typeof current === "object" && current !== null; depth++) {
     const candidate = current as { code?: unknown; cause?: unknown };
-    if (typeof candidate.code === "string" && /^[A-Z][A-Z0-9_]{0,39}$/.test(candidate.code)) {
+    if (typeof candidate.code === "string" && ["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"].includes(candidate.code)) {
       return candidate.code;
     }
     current = candidate.cause;

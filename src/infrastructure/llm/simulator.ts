@@ -1,15 +1,6 @@
 import { isDomain, type Domain } from "../../domain/constants.js";
 import type { LlmCompletion, LlmCompletionRequest, LlmProvider } from "../../domain/llm.js";
-import {
-  extractWorkItemIds,
-  hasUnknownToken,
-  INTERPRETATION_TASK,
-  looksLikeReviewToken,
-  mentionsReview,
-  normalizeUtterance,
-  pointsAtContext,
-  stripWake,
-} from "../../domain/speech-text.js";
+
 
 const WRITE_INTENT = /\b(registr[ae]|registre|conclu[ií]|apague|delete|insira|grave)\b/i;
 const PENDING_INTENT = /pend[eê]n/i;
@@ -32,10 +23,6 @@ export class SimulatorProvider implements LlmProvider {
       return Promise.resolve(this.answerFromTools(request));
     }
     const system = request.messages.find((message) => message.role === "system")?.content ?? "";
-    if (system.includes(INTERPRETATION_TASK)) {
-      const user = [...request.messages].reverse().find((message) => message.role === "user");
-      return Promise.resolve(this.say(proposeInterpretation(user?.content ?? "")));
-    }
     const domain = readDomain(system);
     const user = [...request.messages].reverse().find((message) => message.role === "user");
     return Promise.resolve(this.decide(user?.content ?? "", domain));
@@ -126,27 +113,6 @@ export class SimulatorProvider implements LlmProvider {
   private say(content: string): LlmCompletion {
     return { provider: this.id, model: this.model, content, toolCalls: [] };
   }
-}
-
-function proposeInterpretation(raw: string): string {
-  let fala = "";
-  let usSessao: string | null = null;
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    fala = typeof parsed.fala === "string" ? parsed.fala : "";
-    usSessao = typeof parsed.usSessao === "string" && /^[1-9]\d{2,8}$/.test(parsed.usSessao) ? parsed.usSessao : null;
-  } catch {
-    return JSON.stringify({ intencao: null, us: null, confianca: "insuficiente" });
-  }
-  const norm = stripWake(normalizeUtterance(fala));
-  const ids = extractWorkItemIds(norm);
-  const reviewish = mentionsReview(norm) || norm.split(" ").some((token) => looksLikeReviewToken(token));
-  const us = ids.length === 1 ? ids[0] : reviewish && ids.length === 0 && usSessao && pointsAtContext(norm) ? usSessao : null;
-  if (reviewish && us && ids.length <= 1) {
-    const confianca = hasUnknownToken(norm) ? "provavel" : "clara";
-    return JSON.stringify({ intencao: "review_us", us, confianca });
-  }
-  return JSON.stringify({ intencao: null, us: ids.length === 1 ? ids[0] : null, confianca: "insuficiente" });
 }
 
 function readDomain(system: string): Domain {

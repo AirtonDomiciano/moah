@@ -1,6 +1,6 @@
 /** Fatos do texto falado. Não decide ação nem chama modelo. */
+import { workItemEntities } from "./work-item-entities.js";
 
-export const INTERPRETATION_TASK = "Tarefa: interpretar fala transcrita.";
 
 const CLOSED = new Set([
   "de",
@@ -96,13 +96,8 @@ export function stripWake(norm: string): string {
 }
 
 export function extractWorkItemIds(norm: string): string[] {
-  const labeled = [...norm.matchAll(/\bus\s*([1-9]\d{2,8})\b/g)].map((match) => match[1] ?? "");
-  const found = labeled.filter(Boolean);
-  if (found.length > 0) {
-    return unique(found);
-  }
-  const bare = [...norm.matchAll(/\b([1-9]\d{2,8})\b/g)].map((match) => match[1] ?? "").filter(Boolean);
-  return unique(bare);
+  const entities = workItemEntities(norm);
+  return entities.ambiguous ? [] : entities.ids;
 }
 
 export function mentionsReview(norm: string): boolean {
@@ -203,10 +198,6 @@ function isReplyWord(token: string): boolean {
     token === "obrigada" ||
     token === "valeu"
   );
-}
-
-function unique(values: string[]): string[] {
-  return [...new Set(values)];
 }
 
 function levenshtein(left: string, right: string): number {
