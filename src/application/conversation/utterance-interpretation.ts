@@ -5,7 +5,7 @@ export type ReviewProposal = { intencao: "review_us"; us: string };
 export type UnclearJudgement = { action: "propose"; us: string } | { action: "clarify"; speak: string };
 export function reviewConfirmationQuestion(us: string): string { return `Airton, você quer que eu faça o code review da US ${us}?`; }
 export function ambiguousProposalQuestion(us: string): string { return `Não entendi. Você quer que eu faça o code review da US ${us}?`; }
-export function judgeUnclearSpeech(input: { text: string; state: VoiceDialogue }): UnclearJudgement {
+export async function judgeUnclearSpeech(input: { provider: LlmProvider | null; domain: Domain; text: string; state: VoiceDialogue }): Promise<UnclearJudgement> {
   const norm = stripWake(normalizeUtterance(input.text));
   const ids = extractWorkItemIds(norm);
   const reviewish = mentionsReview(norm) || norm.split(" ").some(looksLikeReviewToken);
