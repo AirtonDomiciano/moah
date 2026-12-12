@@ -1,7 +1,6 @@
 /** Contexto temporário de uma sessão de voz. Não é a memória persistente. */
 
 import fs from "node:fs";
-import { completenessIntent } from "../../domain/completeness.js";
 import type { Domain } from "../../domain/constants.js";
 import type { GoogleConfig, YogurtConfig } from "../../infrastructure/config.js";
 import type { YogurtCall } from "../../infrastructure/yogurt/client.js";
