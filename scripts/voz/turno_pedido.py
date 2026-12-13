@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import sys
 import subprocess
 import tempfile
 import time
@@ -260,6 +262,8 @@ def conduzir_pedido(
                 # Inatividade da sessão: sem aviso falado. Ruído não chega aqui como fala.
                 voltar_a_espera()
                 return
+            inicio_resposta = time.perf_counter()
+            tempos["execucaoMs"] = tempos["falaMs"] = 0
             entrar("transcricao")
             emitir_estado("transcrevendo", microfone="liberado", pico=pico, acertos=acertos, score=score)
             pipeline_ponto("stt_entrada", amostras=amostras, imprimir=imprimir_pipeline)
@@ -316,25 +320,19 @@ def conduzir_pedido(
                     falar = "Não consegui consultar o pedido."
                     if console_enxuto():
                         emitir_linha("resultado", falar)
+
             if falar:
                 entrar("resposta")
-                falar_etapa(
-                    destino,
-                    falar,
-                    "falando",
-                    tempos,
-                    "falaMs",
-                    pico,
-                    acertos,
-                    transcricao=texto,
-                )
-                observar(
-                    "speech.synthesize",
-                    etapa="synthesize",
-                    status="success",
-                    resultado="reply",
-                    duracao_ms=tempos.get("falaMs", 0),
-                )
+                falar_etapa(destino,falar,"falando",tempos,"falaMs",pico,acertos,transcricao=texto)
+                observar("speech.synthesize", etapa="synthesize", status="success", resultado="reply", duracao_ms=tempos.get("falaMs", 0))
+
+            if os.environ.get("MOAH_DIALOGUE_DIAGNOSTICS") == "1":
+                print(json.dumps({
+                    "evento": "turno_voz", "transcricaoMs": tempos["transcricaoMs"],
+                    "cliMs": tempos["execucaoMs"], "falaMs": tempos["falaMs"],
+                    "totalMs": ms_desde(inicio_resposta),
+                }), file=sys.stderr, flush=True)
+                
             if encerrar:
                 voltar_a_espera(texto)
                 return

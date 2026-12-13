@@ -112,21 +112,24 @@ function readCompletion(body: unknown): Pick<LlmCompletion, "content" | "toolCal
   const record = message as { content?: unknown; tool_calls?: unknown };
   const content = typeof record.content === "string" ? record.content : null;
   const toolCalls = Array.isArray(record.tool_calls) ? record.tool_calls.map(readToolCall) : [];
+  if ((record.tool_calls != null && !Array.isArray(record.tool_calls)) || (content === null && !toolCalls.length)) {
+    throw new LlmProviderError("Resposta sem conteúdo válido.", "resposta_invalida");
+  }
   return { content, toolCalls };
 }
 
 function readToolCall(value: unknown, index: number): LlmToolCall {
   if (typeof value !== "object" || value === null) {
-    throw new AppError("Chamada de ferramenta inválida na resposta do modelo.", "unavailable");
+    throw new LlmProviderError("Chamada de ferramenta inválida na resposta do modelo.", "resposta_invalida");
   }
   const record = value as { id?: unknown; function?: unknown };
   const fn = record.function;
   if (typeof fn !== "object" || fn === null) {
-    throw new AppError("Chamada de ferramenta inválida na resposta do modelo.", "unavailable");
+    throw new LlmProviderError("Chamada de ferramenta inválida na resposta do modelo.", "resposta_invalida");
   }
   const name = (fn as { name?: unknown }).name;
   if (typeof name !== "string" || name.trim() === "") {
-    throw new AppError("Chamada de ferramenta sem nome.", "unavailable");
+    throw new LlmProviderError("Chamada de ferramenta sem nome.", "resposta_invalida");
   }
   const id = typeof record.id === "string" && record.id.trim() !== "" ? record.id : `call_${index}`;
   return { id, name: name.trim(), arguments: (fn as { arguments?: unknown }).arguments ?? {} };
@@ -163,13 +166,14 @@ function connectionError(error: unknown): AppError {
     return error;
   }
   const name = error instanceof Error ? error.name : "";
-  if (name === "TimeoutError") {
-    return new LlmProviderError("Tempo esgotado ao consultar o modelo.", "timeout");
+  const code = safeTransportCode(error);
+  if (name === "TimeoutError" || code === "ETIMEDOUT" || code?.endsWith("_TIMEOUT")) {
+    return new LlmProviderError("Tempo esgotado ao consultar o modelo.", "timeout", undefined, code);
   }
   if (name === "AbortError") {
     return new LlmProviderError("Consulta ao modelo cancelada.", "cancelado");
   }
-  return new LlmProviderError("Modelo indisponível. Verifique o endereço configurado.", "conexao", undefined, safeTransportCode(error));
+  return new LlmProviderError("Modelo indisponível. Verifique o endereço configurado.", "conexao", undefined, code);
 }
 
 function safeTransportCode(error: unknown): string | null {
