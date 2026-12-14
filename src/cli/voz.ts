@@ -90,7 +90,7 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       google: config.google,
       provider: modelo.provider,
       modeloFalha: modelo.falha,
-      agendaDomains: [...new Set([dominioRaw, ...Object.keys(config.google.calendarios).filter(isDomain)])],
+      agendaDomains: [...new Set([dominioRaw, ...(process.env.MOAH_VOICE_AGENDA_DOMAINS ?? "").split(",").map(value => value.trim()).filter(isDomain)])],
       ...(dialogo ? { tasks: analysisTasks(dirs.dataDir, reviewSettings.timeoutMs) } : {}),
       cidadeClima: process.env.MOAH_WEATHER_CITY ?? null,
       yogurt: config.yogurt,

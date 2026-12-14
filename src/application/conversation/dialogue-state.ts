@@ -69,9 +69,10 @@ export function finish(
   result: VoiceRequestResult,
   state: VoiceDialogue,
   conversa: "aberta" | "encerrada",
+  memory?: string,
 ): VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue } {
   if (conversa === "encerrada") return { ...result, conversa, dialogo: emptyDialogue() };
-  const spoken = result.speak ?? result.terminal;
+  const spoken = memory ?? result.speak ?? result.terminal;
   const dialogo = spoken ? withAssistant(state, spoken) : cloneDialogue(state);
   dialogo.ultimoResultado = {
     ferramenta: result.tool,

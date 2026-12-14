@@ -1,3 +1,4 @@
+import { checks, intents } from "../src/application/conversation/dialogue-intents.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -115,7 +116,7 @@ test("a conversa resolve a US, não repete o review e encerra só quando a frase
       state: pending.dialogo,
     });
     assert.equal(calls, 1);
-    assert.match(repeated.speak ?? "", /já foi encaminhado/);
+    assert.match(repeated.speak ?? "", /já registrei/i);
 
     const another = await executeDialogueTurn({
       ...base,
@@ -280,8 +281,11 @@ test("fala incerta pede confirmação e só então encaminha o review", async ()
     const again = await executeDialogueTurn({ ...base, text: "Moa, blz reviu da US 32270.", state: emptyDialogue() });
     assert.equal(again.speak, "Airton, você quer que eu faça o code review da US 32270?");
     const corrected = await executeDialogueTurn({ ...base, text: "Não, é a 32266.", state: again.dialogo });
+    assert.deepEqual(seen, [32265]);
+    assert.equal(corrected.dialogo.proposta?.us, "32266");
+    const approved = await executeDialogueTurn({ ...base, text: "Isso.", state: corrected.dialogo });
     assert.deepEqual(seen, [32265, 32266]);
-    assert.match(corrected.speak ?? "", /Review da US 32266 concluído/);
+    assert.match(approved.speak ?? "", /Review da US 32266 concluído/);
 
     const offered = await executeDialogueTurn({ ...base, text: "kispa o review da US 32280", state: emptyDialogue() });
     assert.equal(offered.speak, "Airton, você quer que eu faça o code review da US 32280?");
@@ -306,7 +310,7 @@ test("fala incerta pede confirmação e só então encaminha o review", async ()
   }
 });
 
-test("pedido explícito de review não pede confirmação nem consulta o modelo", async () => {
+test("pedido explícito usa interpretação e verificação sem pedir nova confirmação ao usuário", async () => {
   const workspace = cliWorkspace();
   let modelCalls = 0;
   let reviews = 0;
@@ -320,9 +324,10 @@ test("pedido explícito de review não pede confirmação nem consulta o modelo"
       provider: {
         id: "simulator",
         model: "teste",
-        complete() {
+        async complete(request) {
           modelCalls += 1;
-          return Promise.reject(new Error("modelo fora do pedido explícito"));
+          const intencao = request.responseSchema?.name === "moah_check" ? checks[0] : intents.review;
+          return { provider: "simulator", model: "teste", content: JSON.stringify({ intencao }), toolCalls: [] };
         },
       },
       review: {
@@ -335,7 +340,7 @@ test("pedido explícito de review não pede confirmação nem consulta o modelo"
         } satisfies ReviewExecutor,
       },
     });
-    assert.equal(modelCalls, 0);
+    assert.equal(modelCalls, 2);
     assert.equal(reviews, 1);
     assert.match(result.speak ?? "", /Review da US 32265 concluído/);
     assert.equal(result.speak?.includes("você quer"), false);
@@ -449,7 +454,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
         },
       },
     });
-    assert.equal(explained.speak, "Airton, você quer que eu faça o code review da US 32265?");
+    assert.equal(explained.status, "unavailable");
+    assert.equal(explained.dialogo.delegacaoPendente ?? null, null);
     assert.equal(explained.speak?.includes("fisqua"), false);
     assert.equal(explained.speak?.includes("Interpretei"), false);
     assert.equal(reviews, 0);
@@ -470,7 +476,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
         },
       },
     });
-    assert.equal(invented.speak, "Não entendi o que você quer com a US 32265.");
+    assert.equal(invented.status, "unavailable");
+    assert.equal(invented.dialogo.delegacaoPendente ?? null, null);
     assert.equal(invented.speak?.includes("99999"), false);
     assert.equal(reviews, 0);
 
@@ -490,7 +497,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
         },
       },
     });
-    assert.equal(foreign.speak, "Não entendi o que você quer com a US 32265.");
+    assert.equal(foreign.status, "unavailable");
+    assert.equal(foreign.dialogo.delegacaoPendente ?? null, null);
     assert.equal(foreign.speak?.includes("code review"), false);
     assert.equal(reviews, 0);
 
@@ -500,8 +508,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
       state: explained.dialogo,
       provider: null,
     });
-    assert.equal(reviews, 1);
-    assert.match(confirmed.speak ?? "", /Review da US 32265/);
+    assert.equal(reviews, 0);
+    assert.equal(confirmed.tool, null);
   } finally {
     workspace.cleanup();
   }

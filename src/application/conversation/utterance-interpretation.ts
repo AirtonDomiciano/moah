@@ -1,13 +1,11 @@
 /** Conservative offline fallback. Never calls an inference provider. */
-import type { Domain } from "../../domain/constants.js";
-import type { LlmProvider } from "../../domain/llm.js";
 import { extractWorkItemIds, normalizeUtterance, stripWake, mentionsReview, looksLikeReviewToken, pointsAtContext } from "../../domain/speech-text.js";
 import type { VoiceDialogue } from "./dialogue-state.js";
 export type ReviewProposal = { intencao: "review_us"; us: string };
 export type UnclearJudgement = { action: "propose"; us: string } | { action: "clarify"; speak: string };
 export function reviewConfirmationQuestion(us: string): string { return `Airton, você quer que eu faça o code review da US ${us}?`; }
 export function ambiguousProposalQuestion(us: string): string { return `Não entendi. Você quer que eu faça o code review da US ${us}?`; }
-export async function judgeUnclearSpeech(input: { provider: LlmProvider | null; domain: Domain; text: string; state: VoiceDialogue }): Promise<UnclearJudgement> {
+export function judgeUnclearSpeech(input: { text: string; state: VoiceDialogue }): UnclearJudgement {
   const norm = stripWake(normalizeUtterance(input.text));
   const ids = extractWorkItemIds(norm);
   const reviewish = mentionsReview(norm) || norm.split(" ").some(looksLikeReviewToken);

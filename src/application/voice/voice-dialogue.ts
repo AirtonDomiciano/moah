@@ -1,36 +1,20 @@
 /** Contexto temporário de uma sessão de voz. Não é a memória persistente. */
 
 import fs from "node:fs";
+import { extractWorkItemIds, mayNeedInterpretation, mentionsReview, normalizeUtterance, stripWake } from "../../domain/speech-text.js";
+import { asksRepeat, clarifyUnclear, interpretUtterance, isClosingUtterance, isTopicChange, SESSION_FAREWELL } from "./offline-requests.js";
+export { interpretUtterance, outboundText, SESSION_FAREWELL } from "./offline-requests.js";
 import type { AnalysisTasks } from "../../domain/dialogue-actions.js";
 import { isDomain, type Domain } from "../../domain/constants.js";
 import type { GoogleConfig, YogurtConfig } from "../../infrastructure/config.js";
 import type { YogurtCall } from "../../infrastructure/yogurt/client.js";
 import { LlmProviderError } from "../../domain/llm.js";
 import type { LlmProvider } from "../../domain/llm.js";
-import { beginTurn, recordAgent, recordDialogue, telemetryActive } from "../../domain/observability.js";
-import { reviewWorkItemId, type ReviewReport } from "../../domain/review.js";
-import {
-  extractWorkItemIds,
-  hasUnknownToken,
-  isAmbiguousUtterance,
-  isConfirmUtterance,
-  isExplicitReviewRequest,
-  isRefusalUtterance,
-  looksLikeReviewToken,
-  mayNeedInterpretation,
-  mentionsReview,
-  normalizeUtterance,
-  pointsAtContext,
-  stripWake,
-} from "../../domain/speech-text.js";
-import { delegateReview, type ReviewExecutor, type ReviewProbe } from "../actions/review-delegation.js";
+import { beginTurn, recordDialogue, telemetryActive } from "../../domain/observability.js";
+import { workItemEntities } from "../../domain/work-item-entities.js";
+import type { ReviewExecutor, ReviewProbe } from "../actions/review-delegation.js";
 import { answerSpokenRequest } from "../agenda/day-routine.js";
 import { listPending, type WorkLogContext } from "../memory/work-log.js";
-import {
-  ambiguousProposalQuestion,
-  judgeUnclearSpeech,
-  reviewConfirmationQuestion,
-} from "../conversation/utterance-interpretation.js";
 import { REMINDER_INCOMPLETE_SPEECH, parseLocalReminder } from "../reminders/index.js";
 import {
   AGENDA_DATE_SPEECH,
@@ -59,13 +43,11 @@ import { completenessIntent } from "../../domain/completeness.js";
 
 import { DialogueContractError, interpretConversation, type ConversationInterpretation, type DialogueStage } from "../conversation/dialogue-interpreter.js";
 
-import { emptyDialogue, cloneDialogue, parseDialogue, finish, pushTurn, withAssistant, type VoiceDialogue, type DialogueDecision } from "../conversation/dialogue-state.js";
-import { applyDelegation } from "../actions/dialogue-delegation.js";
+import { emptyDialogue, cloneDialogue, parseDialogue, finish, pushTurn, type VoiceDialogue } from "../conversation/dialogue-state.js";
+import { applyDelegation, dispatchAnalyses } from "../actions/dialogue-delegation.js";
 export { emptyDialogue } from "../conversation/dialogue-state.js";
 export type { VoiceDialogue } from "../conversation/dialogue-state.js";
 export { normalizeUtterance };
-
-export const SESSION_FAREWELL = "Até depois.";
 
 export function readDialogueFile(file: string): VoiceDialogue {
   if (!fs.existsSync(file)) {
@@ -80,103 +62,7 @@ export function readDialogueFile(file: string): VoiceDialogue {
 }
 
 export function writeDialogueFile(file: string, state: VoiceDialogue): void {
-  fs.writeFileSync(file, `${JSON.stringify(state)}\n`, "utf8");
-}
-
-export function interpretUtterance(
-  state: VoiceDialogue,
-  text: string,
-  scope?: { context: WorkLogContext; domain: Domain },
-): DialogueDecision {
-  const current = cloneDialogue(state);
-  const original = text.trim();
-  const norm = stripWake(normalizeUtterance(original));
-  if (!norm) {
-    return { kind: "forward", text: original, state: current };
-  }
-  if (norm === "moah pare") {
-    return { kind: "end", speak: null, state: emptyDialogue() };
-  }
-  if (isClosingUtterance(norm)) {
-    return { kind: "end", speak: SESSION_FAREWELL, state: emptyDialogue() };
-  }
-  if (current.proposta) {
-    const pending = resolveProposal(current, original, norm, scope);
-    if (pending) {
-      return pending;
-    }
-  }
-  if (current.pergunta === "us" && isPendingRefusal(norm)) {
-    return { kind: "end", speak: SESSION_FAREWELL, state: emptyDialogue() };
-  }
-  const continued = continuedRequest(norm);
-  const active = continued ?? norm;
-  const remembered = remember(current, active);
-  if (wantsPending(active) && pointsAtContext(active) && remembered.us) {
-    remembered.assunto = "pendencias";
-    remembered.pergunta = null;
-    return { kind: "pending-us", us: remembered.us, state: pushTurn(remembered, original, null) };
-  }
-  if (isOtherWorkItem(active) && wantsReview(active)) {
-    remembered.us = null;
-    remembered.assunto = "review";
-    remembered.pergunta = "us";
-    remembered.proposta = null;
-    return {
-      kind: "ask",
-      speak: "Qual é a US?",
-      state: pushTurn(remembered, original, "Qual é a US?"),
-    };
-  }
-  if (remembered.pergunta === "us" && !wantsReview(active) && !wantsPending(active)) {
-    const only = onlyWorkItem(active);
-    if (only) {
-      remembered.us = only;
-      remembered.pergunta = null;
-      remembered.assunto = "review";
-      remembered.proposta = null;
-      return { kind: "review", us: only, repetir: asksRepeat(active), state: pushTurn(remembered, original, null) };
-    }
-  }
-  if (wantsReview(active)) {
-    const ids = extractWorkItemIds(active);
-    if (ids.length > 1) {
-      const speak = "Não entendi qual US.";
-      remembered.assunto = "review";
-      remembered.pergunta = "us";
-      remembered.proposta = null;
-      return { kind: "ask", speak, state: pushTurn(remembered, original, speak) };
-    }
-    const us = ids[0] ?? (isOtherWorkItem(active) ? null : remembered.us);
-    if (!us) {
-      remembered.assunto = "review";
-      remembered.pergunta = "us";
-      remembered.us = null;
-      remembered.proposta = null;
-      return {
-        kind: "ask",
-        speak: "Qual é a US?",
-        state: pushTurn(remembered, original, "Qual é a US?"),
-      };
-    }
-    remembered.us = us;
-    remembered.assunto = "review";
-    remembered.pergunta = null;
-    remembered.proposta = null;
-    const key = `review:${us}`;
-    if (remembered.acoes.includes(key) && !asksRepeat(active)) {
-      const speak = `O review da US ${us} já foi encaminhado nesta conversa.`;
-      return { kind: "ask", speak, state: pushTurn(remembered, original, speak) };
-    }
-    return {
-      kind: "review",
-      us,
-      repetir: asksRepeat(active),
-      state: pushTurn(remembered, original, null),
-    };
-  }
-  remembered.pergunta = null;
-  return { kind: "forward", text: continued ? restoreRequest(original) : original, state: pushTurn(remembered, original, null) };
+  fs.writeFileSync(file, `${JSON.stringify(state)}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
 export async function executeDialogueTurn(input: {
@@ -195,6 +81,7 @@ export async function executeDialogueTurn(input: {
   review?: { probe: ReviewProbe; executor: ReviewExecutor } | null;
   tasks?: AnalysisTasks;
   agendaDomains?: readonly Domain[];
+  onInterpretation?: (stages: readonly DialogueStage[]) => void;
 }): Promise<VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue }> {
   if (telemetryActive()) beginTurn();
   const started = Date.now();
@@ -213,15 +100,26 @@ export async function executeDialogueTurn(input: {
     ferramenta: null as string | null,
     contexto: input.domain as string,
     confirmacao: false,
+    intencao: null as string | null,
   };
-  let text = input.text;
+  const text = input.text;
   let session = input.state.dominio && input.state.dominio !== input.domain ? emptyDialogue() : cloneDialogue(input.state);
   session.dominio = input.domain;
   try {
     const normalized = stripWake(normalizeUtterance(text));
+    if (!input.provider) {
+      session.delegacaoAssunto = null;
+      session.delegacaoPendente = null;
+      session.propostaGeral = null;
+    }
+    if (!input.provider && workItemEntities(text).ambiguous) {
+      const speak = "Pode dizer o número completo da US?";
+      return finish({ status: "ambiguous", terminal: speak, speak, tool: null }, session, "aberta");
+    }
     const completeness = !input.provider ? completenessIntent(text, session) : null;
     if (completeness) {
       trace.decisao = "completude";
+      trace.ferramenta = "analisar_completude_us";
       trace.etapa = "ferramenta";
       trace.categoria = null;
       if (input.domain !== "imex") {
@@ -239,9 +137,9 @@ export async function executeDialogueTurn(input: {
       };
       if (!completeness.us) {
         const question = "Qual é o número da US que você quer conferir?";
-        return finish({ status: "ambiguous", terminal: question, speak: question, tool: null }, withAssistant(session, question), "aberta");
+        return finish({ status: "ambiguous", terminal: question, speak: question, tool: null }, pushTurn(session, text, null), "aberta");
       }
-      return await runReview(input, completeness.us, true, session, "completude");
+      return await dispatchAnalyses(input, pushTurn(session, text, null), [completeness.us], "completude", asksRepeat(normalized));
     }
     if (isClosingUtterance(normalized)) {
       trace.decisao = "encerrar";
@@ -252,6 +150,7 @@ export async function executeDialogueTurn(input: {
 
     if (asksWeather(normalized) || (session.aguardandoCidade && !isClosingUtterance(normalized) && /^[\p{L} ,.-]{2,80}$/u.test(text.trim()) && !/\b(obrigad[oa]|valeu|explica|quero|nao|deixa|esquece|horas|revisar|api|amanha)\b/.test(normalized))) {
       trace.decisao = "clima";
+      trace.ferramenta = "consultar_clima";
       trace.etapa = "ferramenta";
       trace.categoria = null;
       const result = await weatherTurn(input, session, text);
@@ -260,6 +159,8 @@ export async function executeDialogueTurn(input: {
     }
     session.aguardandoCidade = false;
     if (isInstantClockRequest(normalized)) {
+      session.consulta = null;
+      session.proposta = null;
       // Exact, local clock requests do not need model interpretation. Treat
       // them as a topic change and discard pending conversational proposals.
       session.propostaGeral = null;
@@ -272,6 +173,7 @@ export async function executeDialogueTurn(input: {
       trace.categoria = null;
       const deterministic = await runDeterministic(input, session, text, null);
       trace.decisao = deterministic.decisao;
+      trace.ferramenta = deterministic.result.tool;
       return deterministic.result;
     }
     if (asksCurrentPublicFact(normalized)) {
@@ -287,13 +189,7 @@ export async function executeDialogueTurn(input: {
       trace.categoria = null;
       return finish({ status: "ok", terminal: "Estou ouvindo.", speak: "Estou ouvindo.", tool: null }, session, "aberta");
     }
-    const meaningOpen = Boolean(session.esclarecimento);
-    const authorizesTool = /^(pode fazer|confirmo)$/.test(normalized) || (/^(sim|isso)$/.test(normalized) && !meaningOpen);
-    if (!input.provider && session.propostaGeral && authorizesTool) {
-      text = session.propostaGeral;
-      session.propostaGeral = null;
-      session.esclarecimento = null;
-    } else if (input.provider) {
+    if (input.provider) {
       let interpretation: ConversationInterpretation | null = null;
       const interpretationStarted = Date.now();
       try {
@@ -308,14 +204,19 @@ export async function executeDialogueTurn(input: {
         trace.etapa = contrato ? "contrato" : "inferencia";
         session.propostaGeral = null;
         // A failed model never authorizes a pending action through a fallback parser.
+        trace.decisao = "degradado";
+        session.falhaModelo = trace.categoria;
         if (session.delegacaoPendente || session.proposta) {
           const speak = degradationSpeech(trace.categoria);
-          return finish({ status: "unavailable", terminal: speak, speak, tool: null }, session, "aberta");
+          return finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta");
         }
       } finally {
         trace.interpretacaoMs = Date.now() - interpretationStarted;
       }
       if (interpretation) {
+        const first = interpretation.etapas[0]!;
+        trace.intencao = first.tipo === "delegar" ? first.objetivo : first.tipo;
+        input.onInterpretation?.(structuredClone(interpretation.etapas));
         const executionStarted = Date.now();
         try {
           const applied = await applyConversation(input, session, text, normalized, interpretation);
@@ -324,9 +225,9 @@ export async function executeDialogueTurn(input: {
           trace.decisao = applied.decisao;
           trace.etapa = applied.etapa ?? (applied.result.tool ? "ferramenta" : "inferencia");
           trace.ferramenta = applied.result.tool;
-          trace.contexto = applied.result.dialogo.consulta?.contexto ?? input.domain;
+          trace.contexto = ["delegar", "tarefas", "autorizar"].includes(applied.decisao) ? "imex" : applied.result.dialogo.consulta?.contexto ?? input.domain;
           trace.confirmacao = Boolean(applied.result.dialogo.delegacaoPendente || applied.result.dialogo.propostaGeral);
-          trace.categoria = null;
+          trace.categoria = applied.result.status === "unavailable" ? "capacidade_indisponivel" : applied.result.status === "denied" ? "acesso_negado" : null;
           if (applied.agenda) {
             trace.consultaAgenda = applied.agenda.consultou ? "sim" : "nao";
             trace.resultadoAgenda = applied.agenda.resultado;
@@ -347,6 +248,7 @@ export async function executeDialogueTurn(input: {
     const deterministic = await runDeterministic(input, session, text, trace.categoria);
     trace.decisao = deterministic.decisao;
     trace.etapa = deterministic.etapa ?? trace.etapa;
+    trace.ferramenta = deterministic.result.tool;
     if (deterministic.agenda) {
       trace.consultaAgenda = deterministic.agenda.consultou ? "sim" : "nao";
       trace.resultadoAgenda = deterministic.agenda.resultado;
@@ -380,13 +282,13 @@ export async function executeDialogueTurn(input: {
         origem: trace.origem,
         decisao: trace.decisao,
         provedor: input.provider?.id ?? null,
-        modelo: trace.modelo,
+        modelo: trace.modelo && /^[a-zA-Z0-9.:_-]{1,80}$/.test(trace.modelo) ? trace.modelo : null,
         duracaoMs: Date.now() - started,
         etapa: trace.etapa,
         categoria: trace.categoria,
         consultaAgenda: trace.consultaAgenda,
         resultadoAgenda: trace.resultadoAgenda,
-        ...(process.env.MOAH_DIALOGUE_DIAGNOSTICS === "1" ? { interpretacaoMs: trace.interpretacaoMs, execucaoMs: trace.execucaoMs, ferramenta: trace.ferramenta, contexto: trace.contexto, confirmacao: trace.confirmacao } : {}),
+        ...(process.env.MOAH_DIALOGUE_DIAGNOSTICS === "1" ? { intencao: trace.intencao ?? trace.decisao, interpretacaoMs: trace.interpretacaoMs, execucaoMs: trace.interpretacaoMs ? trace.execucaoMs : Date.now() - started, ferramenta: trace.ferramenta, contexto: trace.contexto, confirmacao: trace.confirmacao } : {}),
         ...(trace.codigoTransporte ? { codigoTransporte: trace.codigoTransporte } : {}),
       };
       if (trace.quantidade !== null) {
@@ -397,109 +299,10 @@ export async function executeDialogueTurn(input: {
   }
 }
 
-export function outboundText(decision: DialogueDecision): string | null {
-  if (decision.kind === "forward") {
-    return decision.text;
-  }
-  if (decision.kind === "review") {
-    return `revisar a US ${decision.us}`;
-  }
-  if (decision.kind === "pending-us") {
-    return `quais são as pendências da US ${decision.us}`;
-  }
-  return null;
-}
-
-function runReview(
-  input: {
-    context: WorkLogContext;
-    domain: Domain;
-    review?: { probe: ReviewProbe; executor: ReviewExecutor } | null;
-  },
-  usText: string,
-  repetir: boolean,
-  state: VoiceDialogue,
-  objetivo?: "completude",
-): Promise<VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue }> {
-  const key = `${objetivo ?? "review"}:${usText}`;
-  if (state.acoes.includes(key) && !repetir) {
-    recordAgent({ status: "duplicate", durationMs: 0, executionId: null, attempts: 0, sent: false });
-    const speak = `O review da US ${usText} já foi encaminhado nesta conversa.`;
-    return Promise.resolve({
-      status: "ok",
-      terminal: speak,
-      speak,
-      tool: "review_us",
-      conversa: "aberta",
-      dialogo: withAssistant(state, speak),
-    });
-  }
-  let us: number;
-  try {
-    us = reviewWorkItemId(usText);
-  } catch {
-    const speak = "Não entendi o número da US.";
-    return Promise.resolve({
-      status: "unavailable",
-      terminal: speak,
-      speak,
-      tool: null,
-      conversa: "aberta",
-      dialogo: withAssistant({ ...state, pergunta: "us" }, speak),
-    });
-  }
-  if (!input.review) {
-    const speak = "O review não foi enviado. O executor não está disponível nesta chamada.";
-    return Promise.resolve({
-      status: "unavailable",
-      terminal: speak,
-      speak,
-      tool: null,
-      conversa: "aberta",
-      dialogo: withAssistant(state, speak),
-    });
-  }
-  return delegateReview({
-    us,
-    ...(objetivo ? { objetivo } : {}),
-    execucao: null,
-    signal: new AbortController().signal,
-    probe: input.review.probe,
-    executor: input.review.executor,
-  })
-    .then((report) => {
-      const speak = objetivo === "completude"
-        ? report.status === "concluido"
-          ? `Análise de completude da US ${report.us}: ${report.resumo}`
-          : report.erro ?? "Não consegui verificar a completude desta US."
-        : speakReview(report);
-      const next = withAssistant(state, speak);
-      next.acoes = [...next.acoes, key];
-      return {
-        status: report.status === "concluido" ? ("ok" as const) : ("unavailable" as const),
-        terminal: objetivo === "completude" ? [speak, ...report.evidencias].join("\n") : speak,
-        speak,
-        tool: objetivo === "completude" ? "analisar_completude_us" : "review_us",
-        conversa: "aberta" as const,
-        dialogo: next,
-      };
-    })
-    .catch((error: unknown) => {
-      const speak = error instanceof Error && error.message.trim() ? error.message.trim() : "Não consegui encaminhar o review.";
-      return {
-        status: "unavailable" as const,
-        terminal: speak,
-        speak,
-        tool: "review_us",
-        conversa: "aberta" as const,
-        dialogo: withAssistant(state, speak),
-      };
-    });
-}
-
 function pendingOfWorkItem(context: WorkLogContext, domain: Domain, us: string): VoiceRequestResult {
   const actions = listPending(context, { domain, project: null, status: "pendente" });
-  const matched = actions.filter((item) => `${item.action.description} ${item.project ?? ""}`.includes(us));
+  const matches = new RegExp(`(?<![0-9])${us}(?![0-9])`);
+  const matched = actions.filter((item) => matches.test(`${item.action.description} ${item.project ?? ""}`));
   if (matched.length === 0) {
     const speak = `Não há pendências da US ${us}.`;
     return { status: "ok", terminal: speak, speak, tool: "consultar_pendencias" };
@@ -513,202 +316,6 @@ function pendingOfWorkItem(context: WorkLogContext, domain: Domain, us: string):
   const speak = `Pendências da US ${us}: ${frases.join(" ")}${extra}`;
   return { status: "ok", terminal: speak, speak, tool: "consultar_pendencias" };
 }
-
-function speakReview(report: ReviewReport): string {
-  if (report.status === "concluido") {
-    const resumo = report.resumo.trim();
-    const curto = resumo.length > 240 ? `${resumo.slice(0, 237)}...` : resumo;
-    return curto ? `Review da US ${report.us} concluído. ${curto}` : `Review da US ${report.us} concluído.`;
-  }
-  if (report.erro?.trim()) {
-    return report.erro.trim();
-  }
-  return `Review da US ${report.us} ficou ${report.status}.`;
-}
-
-function remember(state: VoiceDialogue, norm: string): VoiceDialogue {
-  const next = cloneDialogue(state);
-  const ids = extractWorkItemIds(norm);
-  const us = ids.length === 1 ? ids[0] : null;
-  if (us && /\bus/.test(norm)) {
-    next.us = us;
-  }
-  return next;
-}
-
-function resolveProposal(
-  state: VoiceDialogue,
-  original: string,
-  norm: string,
-  scope?: { context: WorkLogContext; domain: Domain },
-): DialogueDecision | null {
-  const proposta = state.proposta;
-  if (!proposta) {
-    return null;
-  }
-  if (scope && isTopicChange(resolveVoiceIntent(scope.context, scope.domain, original))) {
-    state.proposta = null;
-    return null;
-  }
-  if (isExplicitReviewRequest(norm)) {
-    state.proposta = null;
-    return null;
-  }
-  if (isConfirmUtterance(norm) || (isConfirmPrefix(norm) && sameWorkItem(norm, proposta.us))) {
-    return acceptProposal(state, original, proposta.us, norm);
-  }
-  if (isRefusalUtterance(norm)) {
-    const speak = "Tudo bem.";
-    const next = { ...state, proposta: null, pergunta: null };
-    return { kind: "ask", speak, state: pushTurn(next, original, speak) };
-  }
-  if (/\boutra us\b/.test(norm) && extractWorkItemIds(norm).length === 0) {
-    const speak = "Qual é a US?";
-    const next = { ...state, proposta: null, us: null, assunto: "review", pergunta: "us" as const };
-    return { kind: "ask", speak, state: pushTurn(next, original, speak) };
-  }
-  const corrected = cleanCorrection(norm, proposta.us);
-  if (corrected) {
-    return acceptProposal(state, original, corrected, norm);
-  }
-  const ids = extractWorkItemIds(norm);
-  const reviewish = mentionsReview(norm) || norm.split(" ").some((token) => looksLikeReviewToken(token));
-  const outraFalaIncerta =
-    !isAmbiguousUtterance(norm) && reviewish && hasUnknownToken(norm) && ids.length === 1 && ids[0] !== proposta.us;
-  if (outraFalaIncerta) {
-    state.proposta = null;
-    return null;
-  }
-  const speak = ambiguousProposalQuestion(proposta.us);
-  return { kind: "ask", speak, state: pushTurn(state, original, speak) };
-}
-
-function acceptProposal(state: VoiceDialogue, original: string, us: string, norm: string): DialogueDecision {
-  const next = { ...state, proposta: null, pergunta: null, us, assunto: "review" };
-  return { kind: "review", us, repetir: asksRepeat(norm), state: pushTurn(next, original, null) };
-}
-
-function isTopicChange(intent: ReturnType<typeof resolveVoiceIntent>): boolean {
-  if (intent.kind === "none") {
-    return false;
-  }
-  if (intent.kind === "unavailable") {
-    return intent.speak !== VOICE_COMMAND_UNAVAILABLE_SPEECH;
-  }
-  return true;
-}
-
-function isConfirmPrefix(norm: string): boolean {
-  return /^(sim|isso|pode fazer|pode|quero|confirma|confirmo)\b/.test(norm);
-}
-
-function sameWorkItem(norm: string, us: string): boolean {
-  const ids = extractWorkItemIds(norm);
-  return ids.length === 0 || (ids.length === 1 && ids[0] === us);
-}
-
-function cleanCorrection(norm: string, current: string): string | null {
-  const ids = extractWorkItemIds(norm);
-  if (ids.length !== 1 || ids[0] === current) {
-    return null;
-  }
-  const id = ids[0] ?? "";
-  const bare = /^(?:a |e |e a |us |a us |numero )?[1-9]\d{2,8}$/.test(norm);
-  const cue =
-    /\b(nao|numero|us|corrige|corrigir|troca|trocar|na verdade|quis dizer|queria|era)\b/.test(norm) ||
-    /^(sim|isso|pode fazer|pode|quero|confirma|confirmo)\b/.test(norm);
-  if (!bare && !cue) {
-    return null;
-  }
-  const tokens = norm.split(" ").filter((token) => token !== id && token !== `us${id}`);
-  const allowed =
-    /^(nao|e|a|o|us|numero|corrige|corrigir|troca|trocar|na|verdade|quis|dizer|queria|era|essa|esse|sim|isso|pode|fazer|quero|confirma|confirmo)$/;
-  if (!bare && tokens.some((token) => !allowed.test(token))) {
-    return null;
-  }
-  return id;
-}
-
-async function clarifyUnclear(
-  domain: Domain,
-  text: string,
-  state: VoiceDialogue,
-  provider: LlmProvider | null,
-): Promise<DialogueDecision> {
-  const judged = await judgeUnclearSpeech({ provider, domain, text, state });
-  if (judged.action === "propose") {
-    const speak = reviewConfirmationQuestion(judged.us);
-    const next = {
-      ...state,
-      assunto: "review",
-      us: judged.us,
-      pergunta: null,
-      proposta: { intencao: "review_us" as const, us: judged.us },
-    };
-    return { kind: "ask", speak, state: withAssistant(next, speak) };
-  }
-  const next = { ...state, proposta: null, pergunta: null };
-  return { kind: "ask", speak: judged.speak, state: withAssistant(next, judged.speak) };
-}
-
-function isClosingUtterance(norm: string): boolean {
-  if (isQuestionAbout(norm)) return false;
-  // Match the whole utterance: courtesy must never swallow a following request.
-  const courtesy = "(?:obrigad[oa](?: (?:ia|moah|moa))?(?: (?:pela ajuda|pelo atendimento|pelo tempo))?|muito obrigad[oa](?: pela ajuda)?|valeu(?: (?:pela ajuda|pelo atendimento))?|ate (?:mais|logo|depois)|bom trabalho)";
-  const closing = "(?:agora nao|nao (?:preciso|quero)(?: de)? mais(?: nada)?|nao preciso de mais nada|(?:e |era |seria )?so isso|era isso|por (?:hoje|enquanto) e so|pode descansar|(?:pode )?encerrar(?: a conversa)?|encerre a conversa)";
-  const polite = new RegExp(`^(?:${courtesy})(?: e ${courtesy}| ${courtesy})*$`);
-  if (polite.test(norm)) return true;
-  return new RegExp(`^(?:(?:perfeito|otimo|beleza)(?: moah| moa)? )?(?:${courtesy} )?${closing}(?: (?:e )?${courtesy})*$`).test(norm) ||
-    /^(?:perfeito|otimo|beleza)(?: moah| moa)? (?:muito )?obrigad[oa]$/.test(norm);
-}
-
-function isQuestionAbout(norm: string): boolean {
-  return /^(como|o que|qual|quais|quando|por que|porque|pra que|para que)\b/.test(norm);
-}
-
-function isPendingRefusal(norm: string): boolean {
-  return /^(nao obrigad[oa]|nao valeu|nao era isso)$/.test(norm);
-}
-
-function continuedRequest(norm: string): string | null {
-  const match = /^(?:obrigad[oa]|valeu|brigado)\s+(?:agora\s+|e\s+|depois\s+)?(.+)$/.exec(norm);
-  const rest = match?.[1]?.trim() ?? "";
-  if (!rest || isClosingUtterance(rest) || !hasRequest(rest)) {
-    return null;
-  }
-  return rest;
-}
-
-function hasRequest(norm: string): boolean {
-  return /\b(agora|revis|veja|ver|consulta|lembr|quais|onde|como esta|faz|fazer|quero|precisa|olha|pende|review|us|hora)\b/.test(norm);
-}
-
-function restoreRequest(original: string): string {
-  const norm = stripWake(normalizeUtterance(original));
-  return continuedRequest(norm) ?? original;
-}
-
-function wantsReview(norm: string): boolean {
-  return isExplicitReviewRequest(norm);
-}
-
-function wantsPending(norm: string): boolean {
-  return /\bpendenc/.test(norm);
-}
-
-function isOtherWorkItem(norm: string): boolean {
-  return /\boutra us\b/.test(norm);
-}
-
-function asksRepeat(norm: string): boolean {
-  return /\b(de novo|novamente|outra vez|repete|repetir)\b/.test(norm);
-}
-
-function onlyWorkItem(norm: string): string | null {
-  const match = /^(?:a |e |e a |numero |us |a us )?([1-9]\d{2,8})$/.exec(norm);
-  return match?.[1] ?? null;
-}
-
 
 function onlyStage<T extends DialogueStage["tipo"]>(
   interpretation: ConversationInterpretation,
@@ -821,7 +428,7 @@ async function runDeterministic(
 ): Promise<DialogueOutcomePlan> {
   let decision = interpretUtterance(session, text, { context: input.context, domain: input.domain });
   if (decision.kind === "forward" && !input.provider && !isTopicChange(resolveVoiceIntent(input.context, input.domain, text)) && mayNeedInterpretation(stripWake(normalizeUtterance(input.text)))) {
-    decision = await clarifyUnclear(input.domain, text, decision.state, null);
+    decision = clarifyUnclear(text, decision.state);
   }
   if (decision.kind === "end") {
     return {
@@ -850,7 +457,7 @@ async function runDeterministic(
     };
   }
   if (decision.kind === "review") {
-    return { decisao: "review", result: await runReview(input, decision.us, decision.repetir, decision.state) };
+    return { decisao: "review", result: await dispatchAnalyses(input, decision.state, [decision.us], "review", decision.repetir) };
   }
   if (decision.kind === "pending-us") {
     return { decisao: "pedido", result: finish(pendingOfWorkItem(input.context, input.domain, decision.us), decision.state, "aberta") };
@@ -886,7 +493,7 @@ async function runDeterministic(
     domain: input.domain,
     text: decision.text,
     google: input.google,
-    provider: input.provider,
+    provider: null,
     ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
     ...(input.yogurt ? { yogurt: input.yogurt } : {}),
     ...(input.yogurtReader ? { yogurtReader: input.yogurtReader } : {}),
@@ -913,6 +520,8 @@ async function applyConversation(
   normalized: string,
   interpretation: ConversationInterpretation,
 ): Promise<DialogueOutcomePlan> {
+  if (!interpretation.etapas.some(stage => stage.tipo === "ferramenta" && stage.acao === "agenda") && !onlyStage(interpretation, "esclarecer")) session.consulta = null;
+  session.proposta = null;
   const action = await applyDelegation(input, session, text, interpretation);
   if (action) return action;
   if (onlyStage(interpretation, "capacidades")) {
@@ -1045,7 +654,7 @@ async function executePlan(
   text: string,
   normalized: string,
   etapas: DialogueStage[],
-): Promise<{ result: SpokenTurn; decisao: string }> {
+): Promise<DialogueOutcomePlan> {
   const catalog = input.catalogo ?? defaultContextCatalog();
   const reads = etapas.filter((etapa): etapa is Extract<DialogueStage, { tipo: "recuperar" }> => etapa.tipo === "recuperar");
   const tools = etapas.filter((etapa): etapa is Extract<DialogueStage, { tipo: "ferramenta" }> => etapa.tipo === "ferramenta");
@@ -1060,6 +669,30 @@ async function executePlan(
       decisao: "esclarecer",
       result: finish({ status: "ok", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta"),
     };
+  }
+  const agenda = tools.find(tool => tool.acao === "agenda");
+  if (agenda) {
+    const mentioned = ["imex", "aluai", "pessoal"].filter(name => normalized.split(" ").includes(name));
+    const previous = session.consulta?.acao === "agenda" ? session.consulta : null;
+    const expected = mentioned[0] ?? previous?.contexto ?? input.domain;
+    if (etapas.length !== 1 || mentioned.length > 1 || (agenda.contexto && agenda.contexto !== expected)) {
+      const speak = "Qual agenda você quer consultar?";
+      return { decisao: "esclarecer", result: finish({ status: "ambiguous", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta") };
+    }
+    agenda.contexto = expected;
+    if (!agenda.valor && previous) agenda.valor = previous.valor;
+  }
+  if (tools.some(tool => tool.acao !== "agenda") && cited.some(name => isDomain(name) && name !== input.domain) && !reads.length) {
+    const speak = "Não tenho autorização para consultar esse domínio nesta chamada.";
+    return { decisao: "indisponivel", result: finish({ status: "denied", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta") };
+  }
+  if (tools.length === 1 && tools[0]?.acao === "pending" && !reads.length && (!tools[0].contexto || tools[0].contexto === input.domain) && !cited.some(name => isDomain(name) && name !== input.domain)) {
+    const entities = workItemEntities(text);
+    if (!entities.ambiguous && entities.ids.length === 1) {
+      const us = entities.ids[0]!;
+      const response = pendingOfWorkItem(input.context, input.domain, us);
+      return { decisao: "pedido", result: finish(response, pushTurn({ ...session, assunto: "pendencias", us }, text, null), "aberta") };
+    }
   }
   const access = readContexts(
     catalog,
@@ -1198,7 +831,7 @@ async function executePlan(
       speak,
       tool: toolName,
       ...(agendaDiag ? { agenda: agendaDiag } : {}),
-    }, state, "aberta"),
+    }, state, "aberta", agenda ? "Consulta de agenda apresentada." : undefined),
   };
 }
 
@@ -1347,6 +980,9 @@ async function weatherTurn(
   const response = await answerWeather({ cidade, day, now: input.context.now(), fetchImpl: input.fetchImpl ?? fetch });
   session.aguardandoCidade = response.needsCity;
   session.clima = response.snapshot;
+  session.delegacaoPendente = null;
+  session.delegacaoAssunto = null;
+  session.consulta = null;
   session.propostaGeral = null;
   session.proposta = null;
   session.esclarecimento = null;
