@@ -1,3 +1,4 @@
+import { intents } from "../src/application/conversation/dialogue-intents.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { extendCatalog, defaultContextCatalog, type ContextCatalog } from "../src/application/conversation/context-catalog.js";
@@ -15,6 +16,7 @@ test("conversa geral recebe histórico e não executa ferramentas ao explicar", 
     { kind: "reply", text: "Por exemplo, o MOAH consulta sua agenda por uma API." },
   ];
   const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete(r) {
+    if (r.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
     seen.push(r);
     return { provider: "openai-compatible", model: "fixture", content: JSON.stringify(replies.shift()), toolCalls: [] };
   } };
@@ -98,6 +100,7 @@ test("reação, capacidades, sentido, correção, continuidade, falta, falha, de
     id: "openai-compatible",
     model: "fixture",
     async complete(request) {
+    if (request.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
       seen.push(request);
       const next = script.shift();
       return { provider: "openai-compatible", model: "fixture", content: JSON.stringify(next), toolCalls: [] };
@@ -311,6 +314,7 @@ test("fato atual não inventa data e não leva dado privado para a consulta", as
     id: "openai-compatible",
     model: "fixture",
     async complete(request) {
+    if (request.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
       seen.push(request);
       return {
         provider: "openai-compatible",
@@ -428,6 +432,7 @@ test("um contexto sintético entra no catálogo sem lógica nova e a conversa ge
     id: "openai-compatible",
     model: "fixture",
     async complete(request) {
+    if (request.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
       seen.push(request);
       return { provider: "openai-compatible", model: "fixture", content: JSON.stringify(script.shift()), toolCalls: [] };
     },

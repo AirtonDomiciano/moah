@@ -1,3 +1,4 @@
+import { intents } from "../src/application/conversation/dialogue-intents.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -130,6 +131,7 @@ test("o log do usuário recebe capacidades e explicação; falha temporária pre
     assert.equal(lost.dialogo.falhaModelo, "conexao");
     let observed = "";
     const provider = { id: "openai-compatible" as const, model, async complete(request: import("../src/domain/llm.js").LlmCompletionRequest) {
+    if (request.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
       observed = JSON.stringify(request.messages);
       return { provider: "openai-compatible" as const, model, content: '{"kind":"clarify","text":"Qual parte da sua rotina você quer organizar?"}', toolCalls: [] };
     } };
@@ -139,4 +141,18 @@ test("o log do usuário recebe capacidades e explicação; falha temporária pre
     assert.equal(recovered.tool, null);
     assert.equal(recovered.dialogo.falhaModelo, null);
   } finally { w.cleanup(); }
+});
+
+test("erros de transporte na leitura do corpo e resposta inválida têm causas seguras distintas", async () => {
+  for (const [code, category] of [["ECONNREFUSED", "conexao"], ["UND_ERR_SOCKET", "conexao"], ["UND_ERR_BODY_TIMEOUT", "timeout"]] as const) {
+    const fetchImpl = async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError("privado", { cause: { code } })); },
+    }));
+    const provider = new OpenAiCompatibleProvider({ ...configured, apiKey: null, fetchImpl });
+    await assert.rejects(provider.complete({ messages: [], tools: [] }), (e: unknown) =>
+      e instanceof LlmProviderError && e.category === category && e.transportCode === code && !e.message.includes("privado"));
+  }
+  const broken = new OpenAiCompatibleProvider({ ...configured, apiKey: null, fetchImpl: async () => Response.json({ choices: [{ message: {} }] }) });
+  await assert.rejects(broken.complete({ messages: [], tools: [] }), (e: unknown) =>
+    e instanceof LlmProviderError && e.category === "resposta_invalida");
 });

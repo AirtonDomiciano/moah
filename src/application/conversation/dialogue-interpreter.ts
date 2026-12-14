@@ -1,10 +1,11 @@
 /** The only model interpretation entry point for voice and transcribed text. */
 import type { Domain } from "../../domain/constants.js";
-import type { LlmProvider } from "../../domain/llm.js";
+import type { LlmCompletion, LlmCompletionRequest, LlmProvider } from "../../domain/llm.js";
 import { normalizeUtterance, stripWake } from "../../domain/speech-text.js";
 import type { VoiceDialogue } from "../voice/voice-dialogue.js";
-import type { ContextCatalog } from "./context-catalog.js";
+import { contextsCited, type ContextCatalog } from "./context-catalog.js";
 import { conversationPrompt, interpretationPayload, asksCurrentPublicFact } from "./dialogue-context.js";
+import { capabilities, verificationChoices, choiceSchema, clarify, classificationPrompt, intents, sessionHint, stageFromIntent, verificationPrompt } from "./dialogue-intents.js";
 import { weatherIsFresh } from "../agenda/weather-dialogue.js";
 
 export class DialogueContractError extends Error {
@@ -32,20 +33,18 @@ function object(properties: Record<string, unknown>) {
   return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 }
 const stage = (tipo: string, fields: Record<string, unknown> = {}) => object({ tipo: { const: tipo }, ...fields });
-export const DIALOGUE_SCHEMA = {
+export const DIALOGUE_SCHEMA = choiceSchema("moah_intent", Object.values(intents));
+const RESPONSE_SCHEMA = {
   name: "moah_dialogue",
   schema: object({ etapas: { type: "array", minItems: 1, maxItems: 4, items: { anyOf: [
     stage("responder", { texto: string }), stage("encerrar", { texto: string }),
     stage("esclarecer", { texto: string, hipotese: { type: ["string", "null"] } }),
     stage("recuperar", { contextos: { type: "array", maxItems: 3, items: string }, consulta: string }),
     stage("ferramenta", { acao: { enum: ["clock", "agenda", "pending", "checkpoint", "summary", "day", "yogurt", "reminder", "weather", "web"] }, valor: string, contexto: { type: ["string", "null"] } }),
-    stage("capacidades", { acao: string }),
-    stage("delegar", { objetivo: { enum: ["review", "completude", "criterios", "tecnica"] }, us: { type: "array", maxItems: 10, items: { type: "string", pattern: "^[1-9][0-9]{0,8}$" } }, modo: { enum: ["solicitar", "propor", "corrigir", "repetir"] } }),
-    stage("confirmar", { propostaId: string }), stage("recusar"), stage("tarefas"),
   ] } } }),
 };
 
-/** Uma inferência limitada. O modelo não recebe ferramentas e não executa nada. */
+/** Classify the speech act before preparing a reply or checking a potential delegation. */
 export async function interpretConversation(
   provider: LlmProvider,
   domain: Domain,
@@ -55,56 +54,119 @@ export async function interpretConversation(
   now: Date,
   timeZone: string,
 ): Promise<ConversationInterpretation> {
-  const request = {
-    tools: [],
-    responseSchema: DIALOGUE_SCHEMA,
-    messages: [
-      { role: "system" as const, content: conversationPrompt() },
-      ...(asksCurrentPublicFact(stripWake(normalizeUtterance(text))) ? [] : state.turns.slice(-8)).map((turn) => ({
-        role: turn.papel === "usuario" ? ("user" as const) : ("assistant" as const),
-        content: state.clima && !weatherIsFresh(state.clima, now) && turn.texto === state.clima.resumo
-          ? "A previsão anterior expirou. Consulte novamente antes de afirmar o clima atual."
-          : turn.texto.slice(0, 700),
-      })),
-      {
-        role: "user" as const,
-        content: JSON.stringify(interpretationPayload(domain, state, text, catalog, now, timeZone)),
-      },
-    ],
-  };
-  // Repair only interpretation, before executing anything. Never retry effects.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const normalized = stripWake(normalizeUtterance(text));
+  const fresh = asksCurrentPublicFact(normalized);
+  // Limit background context to a presence bit. A named domain takes precedence.
+  const focused = contextsCited(normalized, catalog).length > 0 || normalized.split(" ").includes("pessoal");
+  const tracking = state.tarefas?.length && !focused ? "Há tarefas monitoradas nesta sessão.\n" : "";
+  const hint = fresh ? "" : tracking + sessionHint(state);
+  const speech = `${hint}\nFala atual do usuário: ${text.slice(0, 2000)}`;
+  let repaired = false;
+  async function infer<T>(request: LlmCompletionRequest, decode: (result: LlmCompletion) => T): Promise<T> {
     const result = await provider.complete(request);
-    try { return parseInterpretation(result); } catch (error) {
-      if (!(error instanceof DialogueContractError) || attempt === 1) throw error;
-      request.messages.push({ role: "user", content: 'A resposta anterior não cumpriu o contrato. Retorne somente um objeto JSON com etapas válidas, sem ferramentas externas. Se não tiver certeza, use esclarecer.' });
+    try { return decode(result); } catch (error) {
+      if (!(error instanceof DialogueContractError) || repaired) throw error;
+      repaired = true;
+      request.messages.push({ role: "user", content: "Resposta inválida. Responda somente com o JSON solicitado, respeitando o esquema." });
+      return decode(await provider.complete(request));
     }
   }
-  throw new DialogueContractError();
+  // A fresh topic must not inherit an unconfirmed action or its identifier.
+  const context = state.delegacaoPendente ? { ...state, turns: [], assunto: null, us: null, delegacaoPendente: null, delegacaoAssunto: null, ultimoResultado: null } : state;
+  const payload = interpretationPayload(domain, context, text, catalog, now, timeZone);
+  const history = (fresh ? [] : context.turns.slice(-8)).map(turn => ({
+    role: turn.papel === "usuario" ? ("user" as const) : ("assistant" as const),
+    content: state.clima && !weatherIsFresh(state.clima, now) && turn.texto === state.clima.resumo
+      ? "A previsão anterior expirou. Consulte novamente antes de afirmar o clima atual."
+      : turn.texto.slice(0, 700),
+  }));
+  const first = await infer({
+    tools: [], responseSchema: DIALOGUE_SCHEMA,
+    messages: [{ role: "system", content: classificationPrompt() }, { role: "user", content: speech }],
+  }, result => {
+    const record = parseObject(result);
+    // Compatibility with providers implementing the original validated stage contract.
+    if (!("intencao" in record)) return parseInterpretation(result);
+    const intent = readChoice(record, Object.values(intents));
+    if (intent === intents.ability) return { etapas: [], modelo: result.model };
+    const stage = stageFromIntent(intent, state, text);
+    return stage ? { etapas: [stage], modelo: result.model } : null;
+  });
+  if (first?.etapas[0]?.tipo === "recusar") {
+    const choices = ["Desistir ou recusar", "Iniciar outro assunto"];
+    const intent = await infer({
+      tools: [], responseSchema: choiceSchema("moah_refusal", choices),
+      messages: [
+        { role: "system", content: "O usuário quer desistir de algo ou iniciar outro assunto? Se ele introduzir um novo tema, dê prioridade a ele. Retorne JSON com intencao entre " + choices.join(" ou ") },
+        { role: "user", content: text.slice(0, 2000) },
+      ],
+    }, result => readChoice(parseObject(result), choices));
+    if (intent === choices[1]) return { ...first, etapas: [clarify("Vamos mudar de assunto. O que você quer saber?")] };
+    return first;
+  }
+  if (!first) {
+    return infer({
+      tools: [], responseSchema: RESPONSE_SCHEMA,
+      messages: [{ role: "system", content: conversationPrompt() }, ...history, { role: "user", content: JSON.stringify(payload) }],
+    }, result => {
+      const plan = parseInterpretation(result);
+      if (plan.etapas.some(stage => ["delegar", "confirmar", "tarefas", "recusar"].includes(stage.tipo) || (stage.tipo === "ferramenta" && stage.acao === "review"))) throw new DialogueContractError();
+      return plan;
+    });
+  }
+  if (!first.etapas.length) {
+    const choices = Object.values(capabilities);
+    const topic = await infer({
+      tools: [], responseSchema: choiceSchema("moah_capability", choices),
+      messages: [
+        { role: "system", content: `Sobre qual capacidade do assistente é a pergunta? Consultas à empresa IMEX pertencem à integração IMEX. Se a pergunta não especifica um tema, use funcionalidades em geral. Responda JSON com intencao entre:\n${choices.join("\n")}` },
+        { role: "user", content: text.slice(0, 2000) },
+      ],
+    }, result => readChoice(parseObject(result), choices));
+    const acao = Object.keys(capabilities)[choices.indexOf(topic)]!;
+    return { ...first, etapas: [{ tipo: "capacidades", acao }] };
+  }
+  const stage = first.etapas[0]!;
+  if (stage.tipo === "confirmar" || (stage.tipo === "delegar" && stage.modo === "solicitar" && stage.us.length)) {
+    const checks = verificationChoices(stage.tipo === "confirmar" ? undefined : stage.objetivo);
+    const check = await infer({
+      tools: [], responseSchema: choiceSchema("moah_check", checks),
+      messages: [
+        { role: "system", content: verificationPrompt(stage.tipo === "confirmar" ? undefined : stage.objetivo) },
+        { role: "user", content: speech },
+      ],
+    }, result => readChoice(parseObject(result), checks));
+    if (check !== checks[0]) {
+      const safe: DialogueStage = stage.tipo === "delegar" && check === checks[3] ? { ...stage, modo: "propor" }
+        : check === checks[1] ? { tipo: "capacidades", acao: stage.tipo === "delegar" ? stage.objetivo : "review" }
+        : clarify("Pode esclarecer o que você quer fazer? Nenhuma análise foi enviada.");
+      return { ...first, etapas: [safe] };
+    }
+  }
+  return first;
 }
 
-export function parseInterpretation(result: { toolCalls: unknown[]; content: string | null; model: string }): ConversationInterpretation {
-  if (result.toolCalls.length || !result.content || result.content.length > 12000) {
-    throw new DialogueContractError();
-  }
+function readChoice(record: Record<string, unknown>, choices: readonly string[]): string {
+  if (Object.keys(record).length !== 1 || typeof record.intencao !== "string" || !choices.includes(record.intencao)) throw new DialogueContractError();
+  return record.intencao;
+}
+
+type Response = Pick<LlmCompletion, "content" | "toolCalls" | "model">;
+function parseObject(result: Response): Record<string, unknown> {
+  if (result.toolCalls.length || !result.content || result.content.length > 12000) throw new DialogueContractError();
   let value: unknown;
-  try {
-    value = JSON.parse(result.content) as unknown;
-  } catch (error) {
-    if (error instanceof DialogueContractError) {
-      throw error;
-    }
-    throw new DialogueContractError();
-  }
-  if (!value || typeof value !== "object") {
-    throw new DialogueContractError();
-  }
-  const record = value as Record<string, unknown>;
+  try { value = JSON.parse(result.content); } catch { throw new DialogueContractError(); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new DialogueContractError();
+  return value as Record<string, unknown>;
+}
+
+export function parseInterpretation(result: Response): ConversationInterpretation {
+  const record = parseObject(result);
   const etapas = parseStages(record);
   if (etapas.length === 0 || etapas.length > 4) {
     throw new DialogueContractError();
   }
-  const exclusive = etapas.some(item => ["delegar", "confirmar", "recusar", "tarefas", "capacidades", "encerrar", "esclarecer"].includes(item.tipo));
+  const exclusive = etapas.some(item => (item.tipo === "ferramenta" && ["review", "reminder", "weather", "agenda"].includes(item.acao)) || ["responder", "delegar", "confirmar", "recusar", "tarefas", "capacidades", "encerrar", "esclarecer"].includes(item.tipo));
   if (exclusive && etapas.length !== 1) throw new DialogueContractError("exclusive");
   return { etapas, modelo: result.model || null };
 }
@@ -118,6 +180,9 @@ function parseStages(record: Record<string, unknown>): DialogueStage[] {
       return parsed[0]!;
     });
   }
+  const legacy: Record<string, string[]> = { reply: ["text"], end: ["text"], clarify: ["text", "hipotese"], context: ["contexto"], request: ["action", "value"] };
+  const kind = record.kind;
+  if (typeof kind !== "string" || !Object.hasOwn(legacy, kind) || Object.keys(record).some(key => key !== "kind" && !legacy[kind]!.includes(key))) return [];
   if ((record.kind === "reply" || record.kind === "end") && typeof record.text === "string") {
     const texto = record.text.trim();
     if (!texto || texto.length > 700) {
@@ -153,11 +218,11 @@ function parseStage(value: unknown): DialogueStage[] {
     capacidades: ["tipo", "acao"], delegar: ["tipo", "objetivo", "us", "modo"],
     confirmar: ["tipo", "propostaId"], recusar: ["tipo"], tarefas: ["tipo"],
   };
-  if (typeof stage.tipo !== "string" || !keys[stage.tipo] || Object.keys(stage).some(key => !keys[stage.tipo as string]!.includes(key))) return [];
+  if (typeof stage.tipo !== "string" || !Object.hasOwn(keys, stage.tipo) || Object.keys(stage).some(key => !keys[stage.tipo as string]!.includes(key))) return [];
   if (stage.tipo === "recusar" || stage.tipo === "tarefas") return [{ tipo: stage.tipo }];
-  if (stage.tipo === "confirmar" && typeof stage.propostaId === "string" && stage.propostaId.length <= 80) return [{ tipo: "confirmar", propostaId: stage.propostaId }];
+  if (stage.tipo === "confirmar" && typeof stage.propostaId === "string" && /^prop_[a-f0-9-]{36}$/.test(stage.propostaId)) return [{ tipo: "confirmar", propostaId: stage.propostaId }];
   if (stage.tipo === "capacidades" && typeof stage.acao === "string" && stage.acao.length <= 80) return [{ tipo: "capacidades", acao: stage.acao }];
-  if (stage.tipo === "delegar" && ["review", "completude", "criterios", "tecnica"].includes(String(stage.objetivo)) && ["solicitar", "propor", "corrigir", "repetir"].includes(String(stage.modo)) && Array.isArray(stage.us) && stage.us.length <= 10 && stage.us.every(id => typeof id === "string" && /^[1-9]\d{0,8}$/.test(id))) {
+  if (stage.tipo === "delegar" && typeof stage.objetivo === "string" && typeof stage.modo === "string" && ["review", "completude", "criterios", "tecnica"].includes(stage.objetivo) && ["solicitar", "propor", "corrigir", "repetir"].includes(stage.modo) && Array.isArray(stage.us) && stage.us.length <= 10 && stage.us.every(id => typeof id === "string" && /^[1-9]\d{0,8}$/.test(id))) {
     return [{ tipo: "delegar", objetivo: stage.objetivo as "review" | "completude" | "criterios" | "tecnica", us: [...new Set(stage.us as string[])], modo: stage.modo as "solicitar" | "propor" | "corrigir" | "repetir" }];
   }
   if (stage.tipo === "responder" || stage.tipo === "encerrar") {
@@ -166,14 +231,14 @@ function parseStage(value: unknown): DialogueStage[] {
     }
     return [{ tipo: stage.tipo, texto: stage.texto.trim() }];
   }
-  if (stage.tipo === "esclarecer" && typeof stage.texto === "string" && stage.texto.trim() && stage.texto.length <= 400) {
+  if (stage.tipo === "esclarecer" && (stage.hipotese === null || typeof stage.hipotese === "string") && typeof stage.texto === "string" && stage.texto.trim() && stage.texto.length <= 400) {
     const hipotese = typeof stage.hipotese === "string" && stage.hipotese.trim() ? stage.hipotese.trim().slice(0, 240) : null;
     return [{ tipo: "esclarecer", texto: stage.texto.trim(), hipotese }];
   }
-  if (stage.tipo === "recuperar" && Array.isArray(stage.contextos)) {
+  if (stage.tipo === "recuperar" && typeof stage.consulta === "string" && stage.consulta.length <= 200 && Array.isArray(stage.contextos)) {
     if (stage.contextos.length > 3 || stage.contextos.some(item => typeof item !== "string" || !/^[a-z][a-z0-9-]{1,31}$/.test(item))) return [];
     const contextos = stage.contextos as string[];
-    const consulta = typeof stage.consulta === "string" ? stage.consulta.slice(0, 200) : "";
+    const consulta = stage.consulta;
     return [{ tipo: "recuperar", contextos, consulta }];
   }
   if (stage.tipo === "ferramenta" && typeof stage.acao === "string") {
