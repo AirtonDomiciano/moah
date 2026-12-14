@@ -5,7 +5,7 @@ import test from "node:test";
 import { delegateReview, extractReviewPayload } from "../src/application/actions/review-delegation.js";
 import type { ReviewContext, ReviewExecutor, ReviewTransport } from "../src/application/actions/review-delegation.js";
 import { loadConfig } from "../src/infrastructure/config.js";
-import { locateReviewSkill, parseMcpNames, reviewAgentArgs } from "../src/infrastructure/review/cursor-review.js";
+import { inspectCursorReview, locateReviewSkill, parseMcpNames, reviewAgentArgs } from "../src/infrastructure/review/cursor-review.js";
 import { cliWorkspace, runCliAsync, tempDir } from "./helpers.js";
 
 const EXECUCAO = "rev_11111111-1111-4111-8111-111111111111";
@@ -355,4 +355,18 @@ if (args.includes("--print")) {
     workspace.cleanup();
     scriptDir.cleanup();
   }
+});
+
+test("workspace ausente não mascara a presença da CLI nem consulta MCP de outro diretório", async () => {
+  const root = tempDir("moah-probe-");
+  try {
+    const command = path.join(root.dir, "cursor-fixture");
+    fs.writeFileSync(command, '#!/bin/sh\ncase "$2" in\n--version) echo fixture ;;\nstatus) echo ok ;;\n*) echo "devops-imex: ready" ;;\nesac\n', { mode: 0o700 });
+    const context = await inspectCursorReview({ comando: command, workspace: path.join(root.dir, "ausente"), timeoutMs: 1000 }, root.dir);
+    assert.equal(context.workspaceExiste, false);
+    assert.equal(context.comandoDisponivel, true);
+    assert.equal(context.autenticado, true);
+    assert.equal(context.devopsImex, false);
+    assert.deepEqual(context.mcps, []);
+  } finally { root.cleanup(); }
 });
