@@ -215,4 +215,3 @@ function parseSessionMetadata(record: Record<string, unknown>): Partial<VoiceDia
   if (Array.isArray(record.tarefas)) result.tarefas = record.tarefas.flatMap(task => task && typeof task.id === "string" && /^rev_[a-f0-9-]{36}$/.test(task.id) && typeof task.us === "string" && /^[1-9]\d{0,8}$/.test(task.us) && validObjective(task.objetivo) ? [{ id: task.id, us: task.us, objetivo: task.objetivo }] : []).slice(-40);
   return result;
 }
-

@@ -4,7 +4,7 @@ O adaptador de captura fornece áudio. O detector emite uma ativação. A sessã
 
 | Cenário | Comportamento esperado |
 | --- | --- |
-| Usuário chama MOAH | Detectar localmente, falar “Estou aqui” e abrir a sessão. Os turnos seguintes não repetem o nome. “Que horas são?” responde o relógio local, sem LLM. Review explícito segue direto. Review com palavra incerta pergunta antes de encaminhar |
+| Usuário chama MOAH | Detectar localmente, falar “Estou aqui” e abrir a sessão. Os turnos seguintes não repetem o nome. “Que horas são?” responde o relógio local, sem LLM. O interpretador propõe a análise. O MOAH valida alvos, escopo e eventual confirmação antes de delegar |
 | Música, conversa ou saudação toca | Medir falsos disparos e impedir que a própria saída reative a sessão. Ruído sem presença de fala não prolonga a sessão |
 | Pedido fica em silêncio | Cerca de 30 s contínuos sem fala do usuário, só na espera, voltam ao nome sem aviso. A pausa entre palavras continua no silêncio curto |
 | Microfone indisponível ou desligado | Mostrar `entrada=ausente`, liberar a captura e esperar sem encerrar o processo. Na volta, retomar essa entrada |
@@ -13,6 +13,12 @@ O adaptador de captura fornece áudio. O detector emite uma ativação. A sessã
 | Novo candidato | Treinar nas sessões 01/02, ajustar na 03 e congelar configuração antes da 04 |
 | Candidato reprova | Registrar métricas por categoria e manter a versão em uso |
 | Promoção e retorno | Registrar hash, limiar, janela e versão. Permitir voltar ao modelo anterior |
+
+## Contrato de diálogo de 14/12/2026
+
+O adaptador Python entrega a transcrição ao mesmo `executeDialogueTurn` usado pela CLI. Com provedor, `dialogue-interpreter` classifica a intenção e verifica semanticamente pedidos de análise. `dialogue-state` guarda a sessão efêmera e `dialogue-delegation` valida proposta e alvos. O modelo não tem acesso ao executor. Sem provedor, os atalhos locais usam o mesmo ponto de despacho. A simulação de áudio em `VoiceSession` não é o laço Python.
+
+O Cursor IMEX recebe apenas o envelope de análise. A fila privada controla o acompanhamento. Os relatórios e eventos de agenda não entram no histórico de respostas da conversa. Consulte o [diagnóstico e os limites](../../diagnosticos/voice-ultron-estabilizacao.md).
 
 Referência operacional em [Voz](../../operacao/voz.md).
 

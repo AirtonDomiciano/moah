@@ -254,4 +254,3 @@ function parseStage(value: unknown): DialogueStage[] {
   }
   return [];
 }
-

@@ -9,10 +9,10 @@ Organização aplicada em 07/12/2026, sobre `cae043a`. Decisão: [ADR 0025](../d
 | Comandos e argumentos | `src/cli/` | `main.ts`, `run.ts`, `voz.ts` |
 | Montagem e preparo do provedor de voz | `src/bootstrap/` | `voice-model.ts`, `voice-readiness.ts` |
 | Regras e contratos compartilhados | `src/domain/` | `policy.ts`, `voice.ts`, `llm.ts`, `types.ts` |
-| Conversa, identidade e contextos | `src/application/conversation/` | `converse.ts`, `dialogue-context.ts`, `context-catalog.ts` |
-| Sessão e pedidos de voz | `src/application/voice/` | `voice-dialogue.ts`, `voice-request.ts`, `voice-session.ts` |
+| Conversa, identidade e contextos | `src/application/conversation/` | `converse.ts`, `dialogue-interpreter.ts`, `dialogue-intents.ts`, `dialogue-state.ts`, `dialogue-context.ts`, `context-catalog.ts` |
+| Sessão e pedidos de voz | `src/application/voice/` | `voice-dialogue.ts`, `offline-requests.ts`, `voice-request.ts`, `voice-session.ts` |
 | Registros, pendências e checkpoints | `src/application/memory/` | `work-log.ts`, `query-tools.ts` |
-| Política de execução e delegação | `src/application/actions/` | `governance.ts`, `review-delegation.ts` |
+| Política de execução e delegação | `src/application/actions/` | `governance.ts`, `dialogue-delegation.ts`, `review-delegation.ts` |
 | Agenda, clima e acompanhamento de reunião | `src/application/agenda/` | `day-routine.ts`, `agenda-voice.ts`, `weather-dialogue.ts` |
 | Lembretes locais e recorrência | `src/application/reminders/` | `index.ts`, `schedule.ts`, `session.ts` |
 | Fila, serviço e importação de reuniões | `src/application/runtime/` | `jobs.ts`, `service.ts`, `meetings.ts` |
@@ -22,7 +22,7 @@ Organização aplicada em 07/12/2026, sobre `cae043a`. Decisão: [ADR 0025](../d
 | PipeWire, diagnóstico e ativação | `src/infrastructure/audio/` | `audio-hardware.ts`, `wake-command.ts` |
 | Clientes de modelos | `src/infrastructure/llm/` | `create-provider.ts`, `openai-compatible.ts` |
 | Calendar e OAuth | `src/infrastructure/google/` | `calendar.ts`, `oauth.ts` |
-| Transporte para Cursor | `src/infrastructure/review/` | `cursor-review.ts` |
+| Transporte para Cursor | `src/infrastructure/review/` | `cursor-review.ts`, `analysis-tasks.ts`, `analysis-worker.ts` |
 | Cliente e socket do Yogurt | `src/infrastructure/yogurt/` | `client.ts`, `paths.ts` |
 | Configuração e diretórios locais | `src/infrastructure/` | `config.ts`, `paths.ts` |
 | Telemetria opcional | `src/domain/observability.ts`, `src/infrastructure/observability/` | contrato no domínio; OTLP só com `MOAH_OBSERVABILITY_ENABLED=true` |

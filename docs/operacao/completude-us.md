@@ -4,14 +4,14 @@ Pedido de Airton em 11/12/2026. Recorte: auditoria de aceite somente leitura, re
 
 ## Uso
 
-Na sessão `imex`, por texto em `voz pedido` ou no laço de voz:
+O diálogo com modelo pode encaminhar a análise ao executor IMEX a partir da sessão pessoal ou IMEX. O modo local sem provedor mantém a restrição de completude à sessão IMEX. Exemplos de pedidos seguem abaixo.
 
 - “Analisa essa US 12345 se está completa.”
 - “Verifica se essa US está completa” seguido do link com `workitem=12345` na mesma mensagem.
 - “Analisa essa US se está completa.” → MOAH pergunta o número → “12345”.
-- “Analisa novamente.” → nova execução para a última US de completude nesta sessão, com novo identificador. Não reutiliza o relatório.
+- “Analisa novamente.” solicita uma nova execução para a última US de completude. Com o modelo, confirme o pedido de repetição.
 
-Sem número explícito no primeiro pedido, pergunta. Não adivinha pela memória de outra conversa. Nova sessão começa sem alvo. O resultado completo, incluindo evidências, aparece no terminal; a fala contém o resumo do diagnóstico, sem declarar aceite automático.
+Sem número explícito no primeiro pedido, pergunta. Não adivinha pela memória de outra conversa. Nova sessão começa sem alvo. Na chamada síncrona, o terminal inclui evidências. Com arquivo de diálogo, a execução ocorre em segundo plano e a consulta de estado traz o resumo. A análise não concede aceite automático.
 
 ## Configuração privada
 

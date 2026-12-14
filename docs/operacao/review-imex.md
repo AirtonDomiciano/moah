@@ -1,6 +1,6 @@
 # Review de US da IMEX
 
-A CLI pede uma análise ao Cursor Agent e devolve o JSON. Ela não publica comentário, não altera voto e não modifica código. A voz, no domínio `imex`, pode pedir essa mesma análise dentro da sessão contínua. Pedido explícito segue direto. Fala com review e US, mas com verbo incerto, fica como proposta até “sim”, “isso” ou “pode fazer”. O teste automático usa executor simulado. O headset ainda não provou o review falado.
+A CLI pede uma análise ao Cursor Agent e devolve o JSON. Ela não publica comentário, altera voto ou modifica código. O diálogo pessoal e o da IMEX podem encaminhar um pedido inequívoco. Uma pergunta sobre capacidade consulta disponibilidade. Corrigir a proposta exige outra confirmação. A sessão contínua registra tarefas locais e consulta o estado sob demanda. Consulte a [validação com executor simulado](../diagnosticos/voice-ultron-estabilizacao.md).
 
 O workspace e o restante da configuração privada ficam em `~/.config/moah/config.json`, fora do Git:
 
@@ -15,6 +15,8 @@ O workspace e o restante da configuração privada ficam em `~/.config/moah/conf
 ```
 
 Em 03/12/2026 o workspace conferido nesta máquina foi `/media/projetos/IMEX/WEB/agent-code-review/ia-work`. Esse valor foi gravado só no `config.json` local.
+
+Em 14/12/2026 o diretório privado configurado estava ausente. A presença da CLI é testada separadamente. Sem workspace válido o MOAH não consulta os MCPs de outro projeto.
 
 ## Conferir o executor
 
