@@ -26,7 +26,8 @@ export const intents = {
 } as const;
 
 export const capabilities = {
-  review: "Revisões de código, ocorrências, US ou integração IMEX",
+  review: "Revisões de código, ocorrências ou US",
+  imex: "Consulta à empresa IMEX",
   completude: "Verificação de completude",
   criterios: "Critérios de aceite",
   tecnica: "Análise técnica",

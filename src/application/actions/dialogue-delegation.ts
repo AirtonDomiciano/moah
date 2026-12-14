@@ -23,12 +23,19 @@ export async function applyDelegation(input: Input, session: VoiceDialogue, text
     session.delegacaoAssunto = null;
     session.us = null;
     if (!["review", "completude", "criterios", "tecnica", "imex"].includes(stage.acao)) return null;
-    const objetivo = stage.acao === "imex" ? "review" : stage.acao as AnalysisObjective;
-    session.delegacaoAssunto = { objetivo, solicitado: false };
-    session.assunto = objetivo;
+    session.assunto = null;
+    if (input.domain === "aluai") return result("Nesta sessão não tenho acesso ao executor da IMEX.", "capacidades", "unavailable");
     if (!input.review) return result("Posso encaminhar análises ao Cursor da IMEX, mas o executor não está configurado nesta chamada.", "capacidades", "unavailable");
     let ready = false;
     try { ready = preflight(await input.review.probe.inspect()).length === 0; } catch { /* No claim of availability without evidence. */ }
+    if (stage.acao === "imex") {
+      return result(ready
+        ? "Consigo solicitar análises de US ao Cursor da IMEX. O acesso a outras informações depende da autorização de cada fonte."
+        : "A integração de análise da IMEX não está pronta. As demais consultas dependem das fontes autorizadas.", "capacidades", ready ? "ok" : "unavailable");
+    }
+    const objetivo = stage.acao as AnalysisObjective;
+    session.delegacaoAssunto = { objetivo, solicitado: false };
+    session.assunto = objetivo;
     return result(ready ? `Consigo encaminhar ${labels[objetivo]} ao Cursor da IMEX. Quais são os números das US?` : "Tenho a integração de análise com o Cursor da IMEX, mas ela não está pronta para receber pedidos agora. Podemos preparar os números das US.", "capacidades", ready ? "ok" : "unavailable");
   }
   if (stage.tipo === "recusar") {

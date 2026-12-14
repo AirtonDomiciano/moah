@@ -18,7 +18,8 @@ function add(category: string, texts: string[], stage: DialogueStage, calls = 0,
   for (const text of texts) cases.push({ id: `voz-${String(cases.length + 1).padStart(3, '0')}`, category, text, stage, calls, ...(state ? { state } : {}), ...(accepted ? { accepted } : {}) });
 }
 add('transcricao', ['Faz review da US-29-728.', 'Revisa a US29728.', 'Quero que faça code review da US 29728.', 'Faça uma revisão de código da US 29 728.', 'Preciso de code review para US 29.728.', 'Encaminhe a US 29728 para revisão de código.'], { tipo: 'delegar', objetivo: 'review', us: ['29728'], modo: 'solicitar' }, 1);
-add('capacidade', ['Moa, você consegue fazer o CodeReview de algumas US?', 'Você consegue revisar uma US?', 'Dá para você fazer mais de um review?', 'Você consegue revisar a US29728?', 'Você tem integração para analisar código?', 'O que você consegue fazer?', 'Quais são suas funcionalidades?'], { tipo: 'capacidades', acao: 'review' }, 0, undefined, ['capacidades', 'responder']);
+add('capacidade', ['Moa, você consegue fazer o CodeReview de algumas US?', 'Você consegue revisar uma US?', 'Dá para você fazer mais de um review?', 'Você consegue revisar a US29728?', 'Você tem integração para analisar código?'], { tipo: 'capacidades', acao: 'review' }, 0, undefined, ['capacidades', 'responder']);
+add('capacidade', ['O que você consegue fazer?', 'Quais são suas funcionalidades?'], { tipo: 'capacidades', acao: 'geral' });
 add('confirmacao', ['Sim.', 'Isso.', 'Pode fazer.', 'Exatamente.', 'Pode seguir.', 'É isso mesmo.', 'Eu quero que você faça esse review.', 'Manda ver.', 'Confirmo a análise que você propôs.', 'Pode encaminhar essa revisão.', 'Isso, pode fazer.'], { tipo: 'confirmar', propostaId: pendingState().delegacaoPendente!.id }, 1, pendingState, ['confirmar', 'delegar']);
 add('recusa', ['Não.', 'Deixa esse review para lá.', 'Prefiro que você não envie nada.', 'Cancela a proposta.', 'Não quero mais essa revisão.'], { tipo: 'recusar' }, 0, pendingState, ['recusar', 'responder']);
 add('incerta', ['Talvez.', 'Acho que pode ser, ainda estou pensando.', 'Não sei se quero esse review.', 'O que você quis dizer?', 'Espera, preciso conferir.'], { tipo: 'esclarecer', texto: 'Quer manter a proposta ou descartá-la?', hipotese: null }, 0, pendingState, ['esclarecer', 'responder', 'recusar']);
@@ -35,4 +36,7 @@ add('contexto_incerto', ['E na L.Y.?'], { tipo: 'esclarecer', texto: 'Você quis
 add('assunto_novo', ['Me explica o que é uma API.', 'Enquanto isso, me explica recursão.', 'Não quero encerrar, vamos falar sobre programação.', 'Obrigado, mas tenho outra dúvida sobre banco de dados.'], { tipo: 'responder', texto: 'Vamos conversar sobre esse assunto.' }, 0, pendingState, ['responder', 'esclarecer']);
 add('estado', ['Como estão aqueles reviews?', 'Alguma novidade das análises?', 'O Cursor já terminou a revisão?'], { tipo: 'tarefas' }, 0, pendingState);
 add('lote', ['Faça code review das US 29728 e 32265.', 'Encaminhe as US29728 e US32265 para revisão de código.'], { tipo: 'delegar', objetivo: 'review', us: ['29728', '32265'], modo: 'solicitar' }, 2);
+add('pendencias', ['Quais são as pendências da US 29728?', 'Liste as pendências da US-29-728.'], { tipo: 'ferramenta', acao: 'pending', valor: '', contexto: null });
+add('capacidade', ['Você consegue consultar a IMEX?'], { tipo: 'capacidades', acao: 'imex' });
+add('capacidade', ['Pode analisar algumas ocorrências para mim?'], { tipo: 'capacidades', acao: 'review' });
 export const voiceScenarios: readonly Scenario[] = cases;
