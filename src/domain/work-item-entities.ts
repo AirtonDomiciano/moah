@@ -20,8 +20,17 @@ export function workItemEntities(text: string): WorkItemEntities {
     else ambiguous = true;
     return " ";
   });
-  // Naked IDs are useful in replies to a question. Do not merge separate numbers.
-  const bare = [...rest.matchAll(/\b[1-9]\d{2,8}\b/g)].map(match => match[0]);
-  ids.push(...bare);
+  // A second unlabelled number needs an explicit list boundary. Never treat
+  // a PR, a date or part of a split number as another target by accident.
+  for (const match of rest.matchAll(/\b[1-9]\d{2,8}\b/g)) {
+    const prefix = rest.slice(0, match.index);
+    const suffix = rest.slice(match.index! + match[0].length);
+    const delimiter = /(?:\be|[,;])\s*(?:a\s+)?$/.test(prefix);
+    if ((ids.length && !delimiter) || /\d[.\/-]$|\b(?:pr|build|ano)\s*#?\s*$/.test(prefix) || /^[.\/-]\d/.test(suffix)) {
+      ambiguous = true;
+    } else {
+      ids.push(match[0]);
+    }
+  }
   return { ids: [...new Set(ids)], ambiguous };
 }

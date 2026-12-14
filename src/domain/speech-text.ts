@@ -126,7 +126,7 @@ export function mayNeedInterpretation(norm: string): boolean {
 
 /** Pedido de review explícito, sem palavra fora do vocabulário conhecido. */
 export function isExplicitReviewRequest(norm: string): boolean {
-  if (!mentionsReview(norm)) {
+  if (!mentionsReview(norm) || norm.split(" ").includes("nao")) {
     return false;
   }
   const ids = extractWorkItemIds(norm);
