@@ -31,6 +31,7 @@ from eventos_voz import (
     salvar_wav_confirmacao,
     voz_dir,
 )
+from observabilidade import encerrar_sessao, iniciar_sessao, observar
 from janela_pedido import LimitesPedido
 from agenda_avisos import AtualizacaoAgenda
 from lembrete_sessao import CoordenacaoLembrete
@@ -279,6 +280,7 @@ def main() -> None:
             confirmarAtivacao=modo_confirmacao != "nao",
             modoConfirmacao=modo_confirmacao,
         )
+        iniciar_sessao(str(args.entrada), str(args.dominio))
         agenda = AtualizacaoAgenda(args.dominio)
         lembretes = CoordenacaoLembrete(args.dominio, agenda=agenda)
         agenda.consultar()
@@ -436,6 +438,7 @@ def main() -> None:
                     confirmado = trabalhador is not None and aceito_nome
                     motivo_verificacao = "stt_aceito" if confirmado else "stt_rejeitado"
                     if not confirmado:
+                        observar("voice.wake", etapa="wake", status="rejected", resultado="rejected", duracao_ms=tempos.get("confirmacaoMs"))
                         emitir_tempos(tempos)
                         emitir_estado(
                             "aguardando",
@@ -553,6 +556,7 @@ def main() -> None:
                     del trecho
                     confirmado = confirmado_agora
                     if not confirmado:
+                        observar("voice.wake", etapa="wake", status="rejected", resultado="rejected", duracao_ms=tempos.get("confirmacaoMs"))
                         emitir_tempos(tempos)
                         emitir_estado(
                             "aguardando",
@@ -564,6 +568,7 @@ def main() -> None:
                             motivoRejeicao=motivo_verificacao,
                         )
                         continue
+                observar("voice.wake", etapa="wake", status="success", resultado="accepted", duracao_ms=tempos.get("confirmacaoMs"))
                 acertos += 1
                 emitir_estado(
                     "confirmada",
@@ -624,6 +629,7 @@ def main() -> None:
                 time.sleep(0.4)
         emitir_estado("desligado", microfone="liberado", pico=pico, acertos=acertos)
     finally:
+        encerrar_sessao()
         parar_reproducao()
         fechar_captura(captura)
         if stt is not None:

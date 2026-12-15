@@ -25,6 +25,7 @@ Organização aplicada em 07/12/2026, sobre `cae043a`. Decisão: [ADR 0025](../d
 | Transporte para Cursor | `src/infrastructure/review/` | `cursor-review.ts` |
 | Cliente e socket do Yogurt | `src/infrastructure/yogurt/` | `client.ts`, `paths.ts` |
 | Configuração e diretórios locais | `src/infrastructure/` | `config.ts`, `paths.ts` |
+| Telemetria opcional | `src/domain/observability.ts`, `src/infrastructure/observability/` | contrato no domínio; OTLP só com `MOAH_OBSERVABILITY_ENABLED=true` |
 | Captura, detector, STT, TTS e treino Python | `scripts/voz/` | `escutar.py`, `turno_pedido.py` |
 | Limites de dependência | `scripts/architecture/` | `check.mjs`, `legacy-dependencies.json` |
 | Testes de comportamento | `tests/` | arquivos por capacidade; `helpers.ts` |

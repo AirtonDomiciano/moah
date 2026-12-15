@@ -18,6 +18,7 @@ Estado em 28/10/2026, com a linha da conversa revisada em 29/10/2026. “Adotar�
 | Launcher Python/PyQt6 | Projeto separado existente | Integrar por contrato; sem reescrita obrigatória |
 | Framework multiagente | Adiar | Demonstrar necessidade antes de adicionar |
 | Treinar modelo do zero | Fora do plano inicial | Não atende ao primeiro objetivo |
+| Grafana, Loki, Tempo, Prometheus e Alloy | Adotado para diagnóstico local em 12/12/2026 | Stack opcional em `infra/observability`. Versões fixas. O MOAH sobe sem ela. Evidência: [2026-12-12-001](../../cursror-dev/execucoes/2026-12-12-001-observabilidade-grafana.md) |
 
 Para promover uma tecnologia, registrar problema, alternativas, versão, custo operacional e evidência. Radar não substitui ADR nem prova compatibilidade. CPU/RAM do host e orçamento de recursos permanecem pendentes.
 

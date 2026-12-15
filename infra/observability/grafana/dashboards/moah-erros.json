@@ -1,0 +1,363 @@
+{
+  "uid": "moah-erros",
+  "title": "MOAH | Erros e diagnóstico",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "tags": [
+    "moah",
+    "observabilidade"
+  ],
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "editable": false,
+  "links": [
+    {
+      "title": "Visão geral",
+      "type": "link",
+      "url": "/d/moah-visao-geral",
+      "keepTime": true
+    },
+    {
+      "title": "Voz",
+      "type": "link",
+      "url": "/d/moah-pipeline-voz",
+      "keepTime": true
+    },
+    {
+      "title": "Inteligência artificial",
+      "type": "link",
+      "url": "/d/moah-inteligencia",
+      "keepTime": true
+    },
+    {
+      "title": "Agentes",
+      "type": "link",
+      "url": "/d/moah-agentes",
+      "keepTime": true
+    },
+    {
+      "title": "Erros",
+      "type": "link",
+      "url": "/d/moah-erros",
+      "keepTime": true
+    },
+    {
+      "title": "Hardware",
+      "type": "link",
+      "url": "/d/moah-hardware",
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "synthetic",
+        "label": "Origem",
+        "type": "custom",
+        "query": "false,true",
+        "current": {
+          "text": "execução",
+          "value": "false"
+        },
+        "options": [
+          {
+            "text": "execução",
+            "value": "false",
+            "selected": true
+          },
+          {
+            "text": "sonda",
+            "value": "true",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "dominio",
+        "label": "Domínio",
+        "type": "custom",
+        "query": ".*,pessoal,imex,aluai",
+        "includeAll": false,
+        "current": {
+          "text": "todos",
+          "value": ".*"
+        },
+        "options": [
+          {
+            "text": "todos",
+            "value": ".*",
+            "selected": true
+          },
+          {
+            "text": "pessoal",
+            "value": "pessoal",
+            "selected": false
+          },
+          {
+            "text": "imex",
+            "value": "imex",
+            "selected": false
+          },
+          {
+            "text": "aluai",
+            "value": "aluai",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "traceId",
+        "label": "traceId",
+        "type": "textbox",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "options": [
+          {
+            "text": ".*",
+            "value": ".*"
+          }
+        ],
+        "query": ".*"
+      },
+      {
+        "name": "sessionId",
+        "label": "sessionId",
+        "type": "textbox",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "options": [
+          {
+            "text": ".*",
+            "value": ".*"
+          }
+        ],
+        "query": ".*"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Erros por categoria",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{category}}",
+          "expr": "sum by (category) (rate(moah_llm_errors_total{synthetic=\"$synthetic\"}[5m]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Erros por ferramenta",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "legendFormat": "{{tool}}",
+          "expr": "sum by (tool) (rate(moah_tool_errors_total{synthetic=\"$synthetic\"}[5m]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Sem dados",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "Eventos de falha",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"moah\"} | json | level=~\"error|warn\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 14,
+        "h": 10
+      }
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Consulta por traceId",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"moah\"} | json | traceId=~\"$traceId\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 8,
+        "w": 10,
+        "h": 5
+      }
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Consulta por sessionId",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"moah\"} | json | sessionId=~\"$sessionId\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 13,
+        "w": 10,
+        "h": 5
+      }
+    },
+    {
+      "id": 6,
+      "type": "text",
+      "title": "Como abrir o trace",
+      "options": {
+        "mode": "markdown",
+        "content": "No log, o campo `traceId` abre o trace no Tempo. Cole o mesmo identificador na variável **traceId** para filtrar os eventos deste painel. `sessionId` reúne os turnos da conversa sem virar label de métrica."
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 4
+      }
+    }
+  ]
+}

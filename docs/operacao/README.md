@@ -17,5 +17,6 @@ Responsabilidade: execução local, limitações, medições e recuperação.
 - [Relatório da conversa](../../cursror-dev/execucoes/2026-10-29-001-prompt-11.md).
 - [Lições aprendidas](licoes/README.md): problemas reais e correções.
 - [Métricas](metricas.md): o que medir e como registrar evidências.
+- [Observabilidade](observabilidade.md): Grafana, Loki, Tempo e Prometheus locais. O assistente funciona com essa stack desligada.
 
 A CLI já tem implementação registrada. O serviço local, a agenda sintética e a importação de transcrição têm recorte testado no prompt 15. Voz, conector real de agenda e o modelo local continuam pendentes. Não repetir comandos de instalação ou recuperação que não tenham sido validados no ambiente relevante.

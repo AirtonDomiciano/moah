@@ -4,6 +4,12 @@
 
 [Seis diagramas de arquitetura](arquitetura/diagramas.md) distinguem componentes existentes e integrações planejadas. Mudança apenas documental.
 
+## Observabilidade local — 12/12/2026
+
+Não há issue deste recorte. A branch `feature/observabilidade-grafana` sai de `913a947` e não foi mergeada. Grafana 13.4.0, Loki 3.7.11, Tempo 3.1.2, Prometheus v3.17.0 e Alloy v1.22.1 sobem só em `127.0.0.1`. A telemetria fica desligada até `MOAH_OBSERVABILITY_ENABLED=true`. O contrato da CLI e o stderr `evento=dialogo` não mudaram. O motor de diálogo não foi alterado para corrigir comportamento.
+
+`npm test` passou com 198 testes. A sonda sintética chegou ao Loki, ao Prometheus e ao Tempo. O P95 do histograma nativo, com duas amostras de 1 ms, foi 0,001 s. O turno “Que horas são?” falou a mesma frase com a telemetria desligada e ligada; o flush de 20 eventos levou 60,75 ms. Node Exporter leu a memória do host e foi parado. O Docker não tem runtime NVIDIA, então GPU, VRAM e temperatura não têm série. Prova: [2026-12-12-001](../cursror-dev/execucoes/2026-12-12-001-observabilidade-grafana.md). Operação: [observabilidade](operacao/observabilidade.md). Não houve microfone nem chamada ao Ollama.
+
 ## Consulta de agenda entre turnos — 11/12/2026
 Não há issue do GitHub para este recorte. As issues abertas [#2](https://github.com/AirtonDomiciano/moah/issues/2) e [#3](https://github.com/AirtonDomiciano/moah/issues/3) continuam a visão geral e o agente de reuniões; não descrevem este capítulo. A lista pública em 11/12/2026 também não tem outro item deste recorte.
 

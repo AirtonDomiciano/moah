@@ -17,10 +17,25 @@
     "moah": "node --disable-warning=ExperimentalWarning dist/src/cli/main.js",
     "validar-llm": "node --disable-warning=ExperimentalWarning dist/src/cli/validate-local.js",
     "check:architecture": "node scripts/architecture/check.mjs",
-    "test:architecture": "node --test scripts/architecture/check.test.mjs"
+    "test:architecture": "node --test scripts/architecture/check.test.mjs",
+    "observability:up": "bash scripts/observability/up.sh",
+    "observability:down": "bash scripts/observability/down.sh",
+    "observability:status": "bash scripts/observability/status.sh",
+    "observability:logs": "bash scripts/observability/logs.sh",
+    "observability:doctor": "bash scripts/observability/doctor.sh"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.9.1",
+    "@opentelemetry/exporter-logs-otlp-http": "0.223.2",
+    "@opentelemetry/exporter-metrics-otlp-http": "0.223.2",
+    "@opentelemetry/exporter-trace-otlp-http": "0.223.2",
+    "@opentelemetry/resources": "2.12.1",
+    "@opentelemetry/sdk-logs": "0.223.2",
+    "@opentelemetry/sdk-metrics": "2.12.1",
+    "@opentelemetry/sdk-trace-base": "2.12.1"
   }
 }

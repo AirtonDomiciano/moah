@@ -112,6 +112,19 @@ Uma ação com responsável e prazo usa `descricao ;; responsavel=Nome ;; prazo=
 - Em Node 22, `node:sqlite` ainda é experimental na documentação da linha. O aviso é suprimido na CLI.
 - Duas invocações simultâneas esperam um lock de até 5 segundos. Se o banco continuar ocupado, a segunda falha sem substituir o arquivo.
 
+## Observabilidade
+
+A medição local é opcional e não muda a fala. Sem `MOAH_OBSERVABILITY_ENABLED=true`, nada é exportado.
+
+```bash
+npm run observability:up
+npm run observability:status
+npm run observability:doctor
+npm run observability:down
+```
+
+Grafana em <http://127.0.0.1:3001>. O detalhe, os painéis e o que fica de fora estão em [docs/operacao/observabilidade.md](docs/operacao/observabilidade.md).
+
 ## Documentação por responsabilidade
 
 - [Produto](docs/produto/README.md): visão, exemplos e roadmap.

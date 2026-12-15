@@ -4,6 +4,7 @@ import {
   outboundText,
   type VoiceDialogue,
 } from "./voice-dialogue.js";
+import { recordVoice } from "../../domain/observability.js";
 import {
   DEFAULT_VOICE_LIMITS,
   WAKE_GREETING,
@@ -47,7 +48,10 @@ export class VoiceSession {
     private readonly clock: { now(): number },
   ) {
     this.limits = ports.limits ?? DEFAULT_VOICE_LIMITS;
+    this.phaseStarted = this.clock.now();
   }
+
+  private phaseStarted: number;
 
   enable(microphone: "disponivel" | "indisponivel"): VoiceSnapshot {
     if (microphone === "indisponivel") {
@@ -58,7 +62,7 @@ export class VoiceSession {
     this.buffer = [];
     this.ending = false;
     this.dialogue = emptyDialogue();
-    this.phase = "aguardando";
+    this.setPhase("aguardando");
     this.microphone = "retido";
     this.listening = true;
     return this.snapshot();
@@ -139,7 +143,7 @@ export class VoiceSession {
       this.discardBuffer();
       this.ending = false;
       this.dialogue = emptyDialogue();
-      this.phase = this.listening ? "aguardando" : "desligado";
+      this.setPhase(this.listening ? "aguardando" : "desligado");
     }
     return this.snapshot();
   }
@@ -164,7 +168,7 @@ export class VoiceSession {
 
   private beginGreeting(): void {
     this.discardBuffer();
-    this.phase = "saudacao";
+    this.setPhase("saudacao");
     this.spoken.push(WAKE_GREETING);
   }
 
@@ -192,7 +196,7 @@ export class VoiceSession {
     const samples = this.buffer;
     this.buffer = [];
     this.speechSeen = false;
-    this.phase = "transcrevendo";
+    this.setPhase("transcrevendo");
     let text = "";
     try {
       text = this.ports.transcribe(samples).trim();
@@ -217,13 +221,13 @@ export class VoiceSession {
       }
       this.ending = true;
       this.lastAnswer = decision.speak;
-      this.phase = "falando";
+      this.setPhase("falando");
       this.spoken.push(decision.speak);
       return;
     }
     if (decision.kind === "ask") {
       this.lastAnswer = decision.speak;
-      this.phase = "falando";
+      this.setPhase("falando");
       this.spoken.push(decision.speak);
       return;
     }
@@ -236,7 +240,7 @@ export class VoiceSession {
       return;
     }
     const generation = ++this.generation;
-    this.phase = "executando";
+    this.setPhase("executando");
     this.llmCalls += 1;
     this.idle = this.ports
       .ask(outbound)
@@ -245,7 +249,7 @@ export class VoiceSession {
           return;
         }
         this.lastAnswer = answer;
-        this.phase = "falando";
+        this.setPhase("falando");
         this.spoken.push(answer);
       })
       .catch(() => {
@@ -258,7 +262,7 @@ export class VoiceSession {
   }
 
   private beginListen(): void {
-    this.phase = "ouvindo";
+    this.setPhase("ouvindo");
     this.listenStarted = this.clock.now();
     this.lastSpeechAt = this.listenStarted;
     this.speechSeen = false;
@@ -269,7 +273,23 @@ export class VoiceSession {
     this.ending = false;
     this.dialogue = emptyDialogue();
     this.speechSeen = false;
-    this.phase = "aguardando";
+    this.setPhase("aguardando");
+  }
+
+  private setPhase(phase: VoicePhase): void {
+    if (this.phase === phase) return;
+    const previous = this.phase;
+    const now = this.clock.now();
+    const durationMs = Math.max(0, now - this.phaseStarted);
+    this.phase = phase;
+    this.phaseStarted = now;
+    const stage = phaseStage(previous);
+    if (!stage) return;
+    try {
+      recordVoice({ event: stage.event, stage: stage.stage, durationMs, status: "success", result: stage.result });
+    } catch {
+      // A sessão de voz continua mesmo se a telemetria falhar.
+    }
   }
 
   private discardBuffer(): void {
@@ -278,7 +298,7 @@ export class VoiceSession {
   }
 
   private reset(phase: VoicePhase, microphone: MicrophoneState, listening: boolean): void {
-    this.phase = phase;
+    this.setPhase(phase);
     this.microphone = microphone;
     this.listening = listening;
     this.discardBuffer();
@@ -286,4 +306,13 @@ export class VoiceSession {
     this.ending = false;
     this.dialogue = emptyDialogue();
   }
+}
+
+function phaseStage(phase: VoicePhase): { event: string; stage: string; result: "greeting" | "reply" | null } | null {
+  if (phase === "saudacao") return { event: "speech.synthesize", stage: "greeting", result: "greeting" };
+  if (phase === "ouvindo") return { event: "audio.capture", stage: "capture", result: null };
+  if (phase === "transcrevendo") return { event: "speech.transcribe", stage: "transcribe", result: null };
+  if (phase === "executando") return { event: "tool.execute", stage: "execute", result: null };
+  if (phase === "falando") return { event: "speech.synthesize", stage: "synthesize", result: "reply" };
+  return null;
 }

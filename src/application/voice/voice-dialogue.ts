@@ -7,6 +7,7 @@ import type { GoogleConfig, YogurtConfig } from "../../infrastructure/config.js"
 import type { YogurtCall } from "../../infrastructure/yogurt/client.js";
 import { LlmProviderError } from "../../domain/llm.js";
 import type { LlmProvider } from "../../domain/llm.js";
+import { beginTurn, recordAgent, recordDialogue, telemetryActive } from "../../domain/observability.js";
 import { reviewWorkItemId, type ReviewReport } from "../../domain/review.js";
 import {
   extractWorkItemIds,
@@ -244,6 +245,7 @@ export async function executeDialogueTurn(input: {
   fetchImpl?: typeof fetch;
   review?: { probe: ReviewProbe; executor: ReviewExecutor } | null;
 }): Promise<VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue }> {
+  if (telemetryActive()) beginTurn();
   const started = Date.now();
   const trace = {
     origem: "deterministico" as "modelo" | "deterministico",
@@ -336,6 +338,21 @@ export async function executeDialogueTurn(input: {
     }
     return deterministic.result;
   } finally {
+    try {
+      recordDialogue({
+        origin: trace.origem,
+        decision: trace.decisao,
+        etapa: trace.etapa,
+        category: trace.categoria,
+        provider: input.provider?.id ?? null,
+        model: trace.modelo,
+        durationMs: Date.now() - started,
+        agenda: trace.consultaAgenda,
+        domain: input.domain,
+      });
+    } catch {
+      // A telemetria não altera a resposta já decidida.
+    }
     if (process.env.MOAH_DIALOGUE_DIAGNOSTICS === "1" || trace.categoria !== null) {
       const linha: Record<string, unknown> = {
         evento: "dialogo",
@@ -383,6 +400,7 @@ function runReview(
 ): Promise<VoiceRequestResult & { conversa: "aberta" | "encerrada"; dialogo: VoiceDialogue }> {
   const key = `${objetivo ?? "review"}:${usText}`;
   if (state.acoes.includes(key) && !repetir) {
+    recordAgent({ status: "duplicate", durationMs: 0, executionId: null, attempts: 0, sent: false });
     const speak = `O review da US ${usText} já foi encaminhado nesta conversa.`;
     return Promise.resolve({
       status: "ok",

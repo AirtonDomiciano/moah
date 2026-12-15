@@ -12,6 +12,7 @@ import numpy as np
 
 from audio_metricas import pipeline_ponto, salvar_wav_com_metricas
 from eventos_voz import console_enxuto, emitir_estado, emitir_linha, emitir_tempos, ms_desde
+from observabilidade import encerrar_turno, iniciar_turno, observar
 from janela_pedido import JanelaPedido, LimitesPedido, decidir
 from pcm_pipewire import fechar_captura, ler_quadro, tem_fala
 from pedido_cli import consultar_pedido
@@ -177,12 +178,22 @@ def conduzir_pedido(
         t_saudacao = time.perf_counter()
         erro_saudacao = falar_seguro(destino, "Opa, Airton! Pode falar.")
         tempos["saudacaoMs"] = ms_desde(t_saudacao)
+        observar(
+            "speech.synthesize",
+            etapa="greeting",
+            status="error" if erro_saudacao is not None else "success",
+            resultado="greeting",
+            duracao_ms=tempos["saudacaoMs"],
+            categoria="falha_inferencia" if erro_saudacao is not None else None,
+        )
         if erro_saudacao is not None:
             _aviso(f"Falha na saudação: {erro_saudacao}")
             voltar_a_espera()
             return
         cauda = pre_cauda
         while True:
+            encerrar_turno()
+            iniciar_turno(dominio)
             pipeline_ponto("captura_pedido_reaberta", imprimir=imprimir_pipeline, origem="microfone")
             entrar("captura")
             emitir_estado("ouvindo", microfone="retido", pico=pico, acertos=acertos, score=score)
@@ -199,6 +210,7 @@ def conduzir_pedido(
                 interromper=interromper,
             )
             tempos["escutaMs"] = ms_desde(t_pedido)
+            observar("audio.capture", etapa="capture", status="success", duracao_ms=tempos["escutaMs"], dominio=dominio)
             fechar_captura(captura)
             captura = None
             cauda_usada = cauda
@@ -244,6 +256,7 @@ def conduzir_pedido(
                 )
                 print(f"diagnostico wav pedido-stt={caminho_ped} meta={meta_ped.get('metricas')}", flush=True)
             if not tem_pedido:
+                observar("audio.silence", etapa="silence", status="success", resultado="silence", duracao_ms=tempos["escutaMs"])
                 # Inatividade da sessão: sem aviso falado. Ruído não chega aqui como fala.
                 voltar_a_espera()
                 return
@@ -251,6 +264,13 @@ def conduzir_pedido(
             emitir_estado("transcrevendo", microfone="liberado", pico=pico, acertos=acertos, score=score)
             pipeline_ponto("stt_entrada", amostras=amostras, imprimir=imprimir_pipeline)
             texto, erro_stt = ouvir_texto(obter_stt, amostras, tempos)
+            observar(
+                "speech.transcribe",
+                etapa="transcribe",
+                status="error" if erro_stt is not None else "success",
+                duracao_ms=tempos.get("transcricaoMs", 0),
+                categoria="falha_inferencia" if erro_stt is not None else None,
+            )
             pipeline_ponto("stt_saida", imprimir=imprimir_pipeline, texto=texto, erro=erro_stt)
             if not console_enxuto():
                 print(
@@ -282,6 +302,14 @@ def conduzir_pedido(
             t_exec = time.perf_counter()
             falar, erro_consulta, encerrar = consultar_pedido(texto, dominio, dialogo)
             tempos["execucaoMs"] = ms_desde(t_exec)
+            observar(
+                "voice.dispatch",
+                etapa="execute",
+                status="error" if erro_consulta is not None else "success",
+                duracao_ms=tempos["execucaoMs"],
+                categoria="falha_inferencia" if erro_consulta is not None else None,
+                dominio=dominio,
+            )
             if erro_consulta is not None:
                 _aviso(erro_consulta)
                 if not falar:
@@ -300,10 +328,18 @@ def conduzir_pedido(
                     acertos,
                     transcricao=texto,
                 )
+                observar(
+                    "speech.synthesize",
+                    etapa="synthesize",
+                    status="success",
+                    resultado="reply",
+                    duracao_ms=tempos.get("falaMs", 0),
+                )
             if encerrar:
                 voltar_a_espera(texto)
                 return
     finally:
+        encerrar_turno()
         fechar_captura(captura)
         dialogo.unlink(missing_ok=True)
         entrar("espera")
