@@ -1,37 +1,66 @@
 # Ponto de retomada do MOAH
 
-## Consulta de agenda entre turnos — 11/12/2026
-Não há issue do GitHub para este recorte. As issues abertas [#2](https://github.com/AirtonDomiciano/moah/issues/2) e [#3](https://github.com/AirtonDomiciano/moah/issues/3) continuam a visão geral e o agente de reuniões; não descrevem este capítulo. A lista pública em 11/12/2026 também não tem outro item deste recorte.
+## Onde retomar em 15/12/2026
 
-Na sessão com modelo, “Tenho alguma reunião hoje?” guarda a consulta e resolve “hoje” pelo relógio e pelo fuso. Se a fala não diz o domínio, a resposta pede só o domínio, mesmo que o modelo devolva o domínio da sessão dentro de um objeto. “Hoje, 10 de dezembro” não repete a pergunta da data. Uma resposta curta cuja interpretação traz o domínio da sessão, como o objeto `{dominio, filtro}`, completa o pedido e consulta. Outro domínio é recusado pela política e a sessão não muda. “Amanhã” troca a data já guardada; um `filtro` do modelo não a desfaz. “Seria apenas essa?” consulta de novo e fala os eventos devolvidos. Texto do modelo que afirma reunião ou horário não é falado; se vier junto de uma despedida, a sessão encerra sem esse texto. O diagnóstico marca `consultaAgenda`, `resultadoAgenda` e `quantidade`, sem título, link ou token. Prova automática: [2026-12-11-001](../cursror-dev/execucoes/2026-12-11-001-agenda-parametros.md). O recorte de [10/12](../cursror-dev/execucoes/2026-12-10-001-agenda-continua.md) cobria a fala, não o `valor` em objeto. Não houve consulta à agenda real nem prova no JBL.
+A `main` já reúne o catálogo do SSD, a observabilidade e o registro de estabilização da voz. Os números de testes abaixo correspondem a cada etapa do desenvolvimento. A validação conjunta após o rebase continua pendente.
 
-## Observabilidade local — 12/12/2026
+| Frente | Próxima verificação |
+| --- | --- |
+| [Cursor IMEX](operacao/workspace-discovery.md) | Confirmar o workspace autorizado, a autenticação da CLI, a skill e o MCP antes de solicitar uma análise real. |
+| [Voz](diagnosticos/voice-ultron-estabilizacao.md) | Repetir os cenários com o Qwen após o rebase e conferir no JBL se todos os números de US entram na confirmação. |
+| [Agenda](operacao/dialogo-contextual.md) | Validar com uma conta conectada se a consulta preserva data e domínio entre turnos. |
+| [Grafana](operacao/observabilidade.md) | Verificar a correlação dos eventos de uma conversa real com a telemetria habilitada. |
 
-Não há issue deste recorte. A branch `feature/observabilidade-grafana` sai de `913a947` e não foi mergeada. Grafana 13.4.0, Loki 3.7.11, Tempo 3.1.2, Prometheus v3.17.0 e Alloy v1.22.1 sobem só em `127.0.0.1`. A telemetria fica desligada até `MOAH_OBSERVABILITY_ENABLED=true`. O contrato da CLI e o stderr `evento=dialogo` não mudaram. O motor de diálogo não foi alterado para corrigir comportamento.
+## Navegação
 
-`npm test` passou com 198 testes. A sonda sintética chegou ao Loki, ao Prometheus e ao Tempo. O P95 do histograma nativo, com duas amostras de 1 ms, foi 0,001 s. O turno “Que horas são?” falou a mesma frase com a telemetria desligada e ligada; o flush de 20 eventos levou 60,75 ms. Node Exporter leu a memória do host e foi parado. O Docker não tem runtime NVIDIA, então GPU, VRAM e temperatura não têm série. Prova: [2026-12-12-001](../cursror-dev/execucoes/2026-12-12-001-observabilidade-grafana.md). Operação: [observabilidade](operacao/observabilidade.md). Não houve microfone nem chamada ao Ollama.
+- [Arquitetura e catálogo](#arquitetura)
+- [Voz e interpretação](#voz)
+- [Agenda e integrações](#integracoes)
+- [Observabilidade](#telemetria)
+- [Rotina e ativação por voz](#ativacao)
+- [Histórico Git e manutenção](#manutencao)
 
+Os registros a seguir descrevem o ambiente e as evidências de cada capítulo. Caminhos, branches e pendências antigas podem ter mudado desde então.
 
-## Diagramas do ecossistema — 15/12/2026
+<a id="arquitetura"></a>
+
+## Arquitetura e catálogo
+
+### Descoberta de recursos — 15/12/2026
+
+Na branch `feature/agent-discovery`, o catálogo do SSD passa a localizar projetos, agentes, skills e workspaces sem tratar o nome da pasta como identidade. A varredura fria leu 17.117 diretórios em 37,8 s. A seguinte, já sem `.Trash-1000`, não inseriu duplicata e marcou 20 recursos indisponíveis. O workspace configurado do Cursor IMEX não existe; o diretório com `.cursor` está em `IMEX/WEB/Outros/agent-code-review/ia-work`. Há 30 candidatos, nenhum autorizado. A CLI do Cursor está instalada e não autenticada. A skill `review-us-imex` não apareceu. A cópia do SQLite em `moah-data` preservou 2 registros e a origem em casa; contas e voz não foram copiadas. `npm test`: 290 testes. Guia: [operação](operacao/workspace-discovery.md). A descoberta foi integrada à `main` após essa validação.
+
+### Diagramas do ecossistema — 15/12/2026
 
 [Seis diagramas de arquitetura](arquitetura/diagramas.md) distinguem componentes existentes e integrações planejadas. Mudança apenas documental.
 
-## Descoberta de recursos — 15/12/2026
+### Organização do código — 07/12/2026
 
-Na branch `feature/agent-discovery`, o catálogo do SSD passa a localizar projetos, agentes, skills e workspaces sem tratar o nome da pasta como identidade. A varredura fria leu 17.117 diretórios em 37,8 s. A seguinte, já sem `.Trash-1000`, não inseriu duplicata e marcou 20 recursos indisponíveis. O workspace configurado do Cursor IMEX não existe; o diretório com `.cursor` está em `IMEX/WEB/Outros/agent-code-review/ia-work`. Há 30 candidatos, nenhum autorizado. A CLI do Cursor está instalada e não autenticada. A skill `review-us-imex` não apareceu. A cópia do SQLite em `moah-data` preservou 2 registros e a origem em casa; contas e voz não foram copiadas. `npm test`: 290 testes. Guia: [operação](operacao/workspace-discovery.md). Não houve merge.
+Reorganização sobre o novo commit `cae043a`: [mapa para localizar cada capacidade](arquitetura/estrutura/README.md), [ADR 0025](arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md) e [evidências](../cursror-dev/execucoes/2026-12-07-005-arquitetura-modular.md). `application` agora agrupa conversa, voz, memória, ações, agenda, execução e avaliação. Adaptadores de armazenamento e áudio têm diretórios próprios; a montagem do provedor de voz fica em `bootstrap`. Comandos de uso não mudaram. `npm test` inclui controle de imports; 55 dependências legadas continuam explícitas. Typecheck passou; os 174 testes comportamentais tiveram o mesmo resultado da base neste ambiente: 167 passaram e 7 falharam. Os 3 novos testes arquiteturais passaram. Não houve validação de hardware. Próximo recorte: porta de memória para separar `work-log.ts` de SQLite, conforme o mapa.
 
-## Diálogo por voz — 14/12/2026
+### Dot para o MOAH — 11/12/2026
+
+Registrado por pedido de Airton em branch própria: [levantamento e plano](produto/dot-para-moah.md), MOAH-049. Pesquisa oficial separada de propostas técnicas e detalhes internos não confirmados. Entrega documental; não implementa memória, proatividade ou novos executores. Reusa contratos existentes. Próximo capítulo sugerido: inspecionar continuidade/isolamento do diálogo e validar correções e respostas curtas antes de ampliar escopo.
+
+<a id="voz"></a>
+
+## Voz e interpretação
+
+### Diálogo por voz — 14/12/2026
 
 Na branch `voice-ultron-for-moah`, o capítulo MOAH-050 consolidou interpretação, estado de sessão e delegação para o Cursor IMEX. O Qwen local passou em 68/68 cenários e numa conversa de oito turnos com agenda e executor simulados. A suíte local passou em 279 testes de comportamento e 3 de arquitetura. O diagnóstico do modelo retornou pronto. A CLI do Cursor existe, mas o workspace configurado está ausente e a integração corporativa não foi validada. A prova com microfone permanece pendente.
 
 Leia o [diagnóstico](diagnosticos/voice-ultron-estabilizacao.md), as [medições](diagnosticos/voice-ultron-qwen.json) e o [registro de execução](../cursror-dev/execucoes/2026-12-14-voz-dialogo.md). Para repetir a validação sintética, execute `npm run build` e `npm run validar-dialogo`.
 
+### Motor local e conversa por texto — 07/12/2026
 
-## Organização do código — 07/12/2026
+Sobre `e1ef329`, o patch do modelo local foi aplicado e `bash scripts/llm/preparar-local.sh` rodou neste Debian. Ollama 0.40.21, serviço de usuário em loopback, `qwen3.5:9b` na RTX 5070 com contexto 4096 e processador 100% GPU. O config privado ganhou `llm` depois do diagnóstico real, com backup e modo 0600; Google, review, fuso e voz foram mantidos. A conversa por texto veio do modelo, pediu o que organizar, respondeu Curitiba e encerrou em “Beleza MOAH, obrigado!”. O microfone não foi exercitado. Próximo passo de Airton: `npm run moah -- voz uso`. [Preparação](operacao/modelo-local-voz.md), [roteiro](../cursror-dev/18-ativar-modelo-local-voz.md) e [relatório](../cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).
 
-Reorganização sobre o novo commit `cae043a`: [mapa para localizar cada capacidade](arquitetura/estrutura/README.md), [ADR 0025](arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md) e [evidências](../cursror-dev/execucoes/2026-12-07-005-arquitetura-modular.md). `application` agora agrupa conversa, voz, memória, ações, agenda, execução e avaliação. Adaptadores de armazenamento e áudio têm diretórios próprios; a montagem do provedor de voz fica em `bootstrap`. Comandos de uso não mudaram. `npm test` inclui controle de imports; 55 dependências legadas continuam explícitas. Typecheck passou; os 174 testes comportamentais tiveram o mesmo resultado da base neste ambiente: 167 passaram e 7 falharam. Os 3 novos testes arquiteturais passaram. Não houve validação de hardware. Próximo recorte: porta de memória para separar `work-log.ts` de SQLite, conforme o mapa.
+### Conversa natural e clima — 07/12/2026
 
-## Provedor e ciclo de voz — 07/12/2026
+Sobre `223fe5d`, implementado capítulo de organização do contexto, tom de conversa, limpeza da sessão encerrada e previsão real de hoje/amanhã pela Open-Meteo. Sem cidade, pergunta; `MOAH_WEATHER_CITY` é opcional. Histórico corporativo não é enviado ao serviço de clima. A evidência vale por 15 minutos. Conversa sobre corrida usa a previsão recente no contexto do modelo. Não há prova no Debian/JBL nem restauração comprovada do servidor LLM. O novo trabalho foi preparado em checkout separado e não publicado no remoto. Contrato: [produto](produto/conversa-voz.md). Execução e limites: [relatório](../cursror-dev/execucoes/2026-12-07-004-conversa-voz-contexto.md). Próximo passo: aplicar a entrega sobre a versão em uso e validar modelo por texto, depois a conversa no microfone seguindo [roteiro](operacao/conversa-voz-teste.md).
+
+### Provedor e ciclo de voz — 07/12/2026
 
 Antes da instalação, `moah voz uso` falou “O modelo de linguagem está indisponível.” e voltou a `ouvindo` no mesmo turno. A causa era configuração: o config privado não tinha `llm`, não havia `MOAH_LLM_*`, e o simulador padrão virava provedor ausente. Não houve chamada HTTP.
 
@@ -53,25 +82,61 @@ npm run moah -- voz uso
 
 Para o modelo responder conversa geral, o servidor compatível precisa estar no ar e a configuração precisa apontar para ele, como em [conversa](operacao/conversa.md). `npm run validar-llm` é a avaliação desse endpoint, separada do microfone.
 
-## Assistente geral — 07/12/2026
+### Assistente geral — 07/12/2026
 
 Contextos são um catálogo extensível. Imex, Aluai e inglês são os registros iniciais. Um quarto contexto sintético entra sem mudar o prompt central. Pesquisa na internet não existe. Ver [diálogo](operacao/dialogo-contextual.md). Modelo real e microfone não validados.
 
-## Diálogo geral — 07/12/2026
+### Diálogo geral — 07/12/2026
 
 Camada contextual sobre da5f187; ver [operação](operacao/dialogo-contextual.md). Modelo/GPU e headset real não validados.
 
 Atualizado em 07/12/2026, horário de São Paulo.
 
-## Fala incerta — 07/12/2026
+### Fala incerta — 07/12/2026
 
 Pedido explícito de review segue direto para a delegação já existente. “Moa, Fisqua de review da US32265.” não executa: o MOAH pergunta “Airton, você quer que eu faça o code review da US 32265?”. “Isso.”, “sim” e “pode fazer” confirmam. “Não, é a 32266.” troca o número e encaminha. “Não” não chama o executor. “Talvez” pergunta de novo. “Que horas são?” deixa a proposta e responde o relógio. A proposta fica na sessão. O modelo devolve JSON; o código confere intenção e US. Prova automática: [2026-12-07-001](../cursror-dev/execucoes/2026-12-07-001-interpretacao-da-fala.md). Decisão: [ADR 0024](arquitetura/decisoes/0024-interpretacao-da-fala.md). O microfone ainda não foi exercitado.
 
-## Conversa contínua — 04/12/2026
+### Conversa contínua — 04/12/2026
 
 `moah voz uso` abre uma sessão no nome MOAH e segue os turnos seguintes sem repetir o nome. Cerca de 30 s sem fala do usuário, só na espera, voltam ao nome sem aviso. A despedida fala “Até depois.”. O contexto temporário sai com a sessão; lembrete e review já encaminhados ficam. A interrupção durante o TTS não está implementada. Prova automática: [2026-12-04-001](../cursror-dev/execucoes/2026-12-04-001-conversa-continua.md). Decisão: [ADR 0023](arquitetura/decisoes/0023-conversa-de-voz-continua.md). O microfone ainda não foi exercitado neste capítulo.
 
-## Leia primeiro
+<a id="integracoes"></a>
+
+## Agenda e integrações
+
+### Consulta de agenda entre turnos — 11/12/2026
+
+Não há issue do GitHub para este recorte. As issues abertas [#2](https://github.com/AirtonDomiciano/moah/issues/2) e [#3](https://github.com/AirtonDomiciano/moah/issues/3) continuam a visão geral e o agente de reuniões; não descrevem este capítulo. A lista pública em 11/12/2026 também não tem outro item deste recorte.
+
+Na sessão com modelo, “Tenho alguma reunião hoje?” guarda a consulta e resolve “hoje” pelo relógio e pelo fuso. Se a fala não diz o domínio, a resposta pede só o domínio, mesmo que o modelo devolva o domínio da sessão dentro de um objeto. “Hoje, 10 de dezembro” não repete a pergunta da data. Uma resposta curta cuja interpretação traz o domínio da sessão, como o objeto `{dominio, filtro}`, completa o pedido e consulta. Outro domínio é recusado pela política e a sessão não muda. “Amanhã” troca a data já guardada; um `filtro` do modelo não a desfaz. “Seria apenas essa?” consulta de novo e fala os eventos devolvidos. Texto do modelo que afirma reunião ou horário não é falado; se vier junto de uma despedida, a sessão encerra sem esse texto. O diagnóstico marca `consultaAgenda`, `resultadoAgenda` e `quantidade`, sem título, link ou token. Prova automática: [2026-12-11-001](../cursror-dev/execucoes/2026-12-11-001-agenda-parametros.md). O recorte de [10/12](../cursror-dev/execucoes/2026-12-10-001-agenda-continua.md) cobria a fala, não o `valor` em objeto. Não houve consulta à agenda real nem prova no JBL.
+
+### Code review IMEX — 03/12/2026
+
+A CLI delega análise ao `cursor agent` em modo `ask`. O contrato não fixa voto nem uma norma. A voz continua de fora. O teste automático usa executor simulado e não declara a integração completa. No Debian, a conferência real viu o comando, a falta de login da CLI, `devops-imex` na lista e a skill `review-us-imex` fora das pastas que essa CLI carrega. O servidor de arquitetura não apareceu nessa lista. Nenhum prompt de review foi enviado e nada foi escrito no Azure. Guia: [review IMEX](operacao/review-imex.md). Relatos: [2026-12-03-001](../cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md) e [2026-12-03-002](../cursror-dev/execucoes/2026-12-03-002-review-delegacao.md). Decisão: [ADR 0021](arquitetura/decisoes/0021-delegacao-de-review-imex.md).
+
+### Consulta ao Yogurt
+
+Implementada em 01/12/2026, à parte do módulo de rotina. A CLI e a voz leem reuniões, notas e transcrição pelo soquete local do Yogurt. O resumo usado é o que o Yogurt já escreveu. A extração de decisão e ação é local e não chama modelo remoto. A pendência só entra com domínio explícito. A gravação continua manual. O teste automático está em `tests/yogurt.test.ts` e no relato [2026-12-01-001](../cursror-dev/execucoes/2026-12-01-001-yogurt.md). Nesta data o aplicativo não estava instalado, então não há reunião real nem medida no JBL. Guia: [yogurt](operacao/yogurt.md).
+
+### Avisos de reunião — 01/12/2026
+
+O capítulo 6 avisava 10 e 2 minutos só com o laço aberto e descartava a reunião depois do início. O pedido de 01/12 pede aviso espontâneo, pergunta no começo, pergunta aos 5 minutos, repetição configurável e encerramento quando Airton entra ou diz que não vai. Isso está no teste automático, sem commit. A fala no JBL, o `notify-send` nesta sessão e a extensão no Chrome não foram exercitados. Próximo passo: criar um evento de teste na agenda Imex para daqui a alguns minutos e seguir o roteiro de [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md).
+
+<a id="telemetria"></a>
+
+## Observabilidade
+
+### Observabilidade local — 12/12/2026
+
+Não há issue deste recorte. A branch `feature/observabilidade-grafana` partiu de `913a947` e foi integrada à `main`. Grafana 13.4.0, Loki 3.7.11, Tempo 3.1.2, Prometheus v3.17.0 e Alloy v1.22.1 sobem só em `127.0.0.1`. A telemetria fica desligada até `MOAH_OBSERVABILITY_ENABLED=true`. O contrato da CLI e o stderr `evento=dialogo` não mudaram. O motor de diálogo não foi alterado para corrigir comportamento.
+
+`npm test` passou com 198 testes. A sonda sintética chegou ao Loki, ao Prometheus e ao Tempo. O P95 do histograma nativo, com duas amostras de 1 ms, foi 0,001 s. O turno “Que horas são?” falou a mesma frase com a telemetria desligada e ligada; o flush de 20 eventos levou 60,75 ms. Node Exporter leu a memória do host e foi parado. O Docker não tem runtime NVIDIA, então GPU, VRAM e temperatura não têm série. Prova: [2026-12-12-001](../cursror-dev/execucoes/2026-12-12-001-observabilidade-grafana.md). Operação: [observabilidade](operacao/observabilidade.md). Não houve microfone nem chamada ao Ollama.
+
+<a id="ativacao"></a>
+
+## Rotina e ativação por voz
+
+### Leia primeiro
 
 1. A classificação do primeiro módulo, nesta página.
 2. [Consulta ao Yogurt](operacao/yogurt.md), se o assunto for reunião gravada. O aplicativo ainda não foi instalado nesta máquina em 01/12/2026.
@@ -79,7 +144,7 @@ Pedido explícito de review segue direto para a delegação já existente. “Mo
 4. Evidências acústicas, históricas quanto ao estado do Git: [2026-11-25-003 candidato 05](../cursror-dev/execucoes/2026-11-25-003-candidato-05.md), [2026-11-25-002 sessão 05](../cursror-dev/execucoes/2026-11-25-002-sessao-05.md), [2026-11-25-001 calibração](../cursror-dev/execucoes/2026-11-25-001-verificador-calibracao.md).
 5. Dados e ONNX ficam em `~/.local/share/moah/voz` (fora do Git): `correcao/verificador.json`, `correcao/diagnostico-verificador-sessao03.json`.
 
-## Primeiro módulo — rotina com voz
+### Primeiro módulo — rotina com voz
 
 Escopo deste levantamento: assistente de rotina da Imex com voz, agenda Google, lembretes, pendências e checkpoints. O laço `moah voz uso` continua no domínio `pessoal`. `moah voz uso --dominio imex` abre o mesmo laço na conta da Imex. A CLI aceita `imex` em registro, pendência, checkpoint e `moah voz pedido --dominio imex`. Sem `google.calendarios.imex`, a consulta usa `primary` da conta vinculada a esse domínio.
 
@@ -104,7 +169,7 @@ Os relatos [004](../cursror-dev/execucoes/2026-11-25-004-uso-diario.md) a [011](
 
 Os capítulos, as dependências e o aceite observável estão em [MOAH-043](../ideias.md#moah-043--assistente-de-rotina-imex). As lacunas abaixo foram a base desse registro.
 
-### Lacunas para fechar o módulo
+#### Lacunas para fechar o módulo
 
 1. Abrir o laço no domínio `imex`, com calendário desse domínio na configuração, e registrar uma consulta falada de agenda, pendência e checkpoint sem imprimir o conteúdo privado.
 2. Completar o uso real da agenda: escolher a conta Imex no navegador com `moah conta google conectar --dominio imex` e repetir hoje e amanhã na CLI e no JBL. Em 27/11 a CLI respondeu conta desconectada, sem chamar a API. O token antigo em `contas/google.json` permanece sem vínculo. Relatos: [2026-11-27-001](../cursror-dev/execucoes/2026-11-27-001-conta-google-imex.md) e [2026-11-27-002](../cursror-dev/execucoes/2026-11-27-002-agenda-imex.md).
@@ -115,7 +180,7 @@ Os capítulos, as dependências e o aceite observável estão em [MOAH-043](../i
 7. Ouvir no Debian o aviso em segundo plano de um evento de teste, responder por voz e, se a extensão estiver carregada, entrar na chamada. O teste automático está em [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md). A conta Google da Imex e a extensão do Meet continuam passos externos.
 8. Fechar o aceite acústico à parte: `validado` segue `false`, o modo produção recusa a confirmação acústica, e MOAH-040 continua observação. O módulo de rotina pode ser usado em modo teste enquanto isso, e o modo teste não é aceite do verificador.
 
-## Estado atual (código)
+### Estado atual (código)
 
 - CLI de memória e checkpoint na CLI estão cobertos por teste automático, inclusive no domínio `imex`. `moah voz pedido` cobre relógio, lembretes, pendências e checkpoint em teste automático. Pendência e checkpoint também no domínio `imex`, com projeto, vazio e nome ambíguo. O headset desses pedidos continua em aberto, salvo o relato do lembrete que esperou a resposta.
 - **Pipeline acústico em dois estágios** em `scripts/voz/escutar.py`: detector `moah-experimental.onnx` → buffer → presença de fala no clipe → verificador MLP 16×96 (`moah-verificador.onnx`, cópia de `moah-candidato-fundo.onnx`) → saudação → pedido.
@@ -125,7 +190,7 @@ Os capítulos, as dependências e o aceite observável estão em [MOAH-043](../i
 - **STT legado** só com `--confirmar-ativacao stt` (confirmação por texto no trecho curto). `--confirmar-ativacao sim` usa acústico se `validado: true`, senão STT.
 - **`--arranque 1.7` não resolve falsos do detector** (score ~0,99 no 1º s quieto); a escuta zera o fluxo openWakeWord a cada volta.
 
-## O que já foi comprovado — capítulo acústico
+### O que já foi comprovado — capítulo acústico
 
 Esta tabela é a evidência histórica da ativação. Ela não classifica agenda, lembrete, pendência nem checkpoint. Essa classificação está na seção do primeiro módulo.
 
@@ -139,20 +204,20 @@ Esta tabela é a evidência histórica da ativação. Ela não classifica agenda
 
 **Ainda aberto:** 8/8 na sessão 03, `limiarOperacional`, modo produção, sessão 04 e os negativos `prova-*`. MOAH-040 só se a duplicação voltar.
 
-## Falsas ativações (estágio 1)
+### Falsas ativações (estágio 1)
 
 - Microfone quieto: pico ~**0,994** no 1º s; cai a ~0,01 no seguinte (22/11).
 - Após saudação/resposta do MOAH o detector ainda pontua alto sem chamada real.
 - Aceite do nome falado continua **pendente** (vinte chamadas no headset sem tabela fechada).
 
-## Verificador (estágio 2)
+### Verificador (estágio 2)
 
 - Manifesto: `validado: false`, **`limiarOperacional: null`** (não usar 0,95 em produção).
 - Primeira calibração registrou **`acertosSessao03: 0`** no sentido “nenhum limiar com 8/8” — **não** “score zero em todas as tomadas”.
 - Reavaliação offline (25/11, mesmo SHA `749fb6fa…`): tomadas 01–06 ~0,999; **tomada-07** 0,806 na janela que cobre a fala; **tomada-08** 0,120 numa janela que não cobre a fala (janelas que cobrem ficam ≤0,049). Features do fluxo de treino e de inferência coincidem. O slot fixo [1 s, 3 s] não é o caminho usado na calibração. Melhor parcial `limiarCalibrado: 0,8` com 7/8 e 22/65 falsos. Em 0,95: 6/8 e 13/65 (parecidas 4/28, música 6/8, ambiente 3/8; saudação e conversa 0). Detalhe: [2026-11-25-001](../cursror-dev/execucoes/2026-11-25-001-verificador-calibracao.md).
 - Candidato `moah-candidato-05.onnx` (SHA `168b9fc27a4bf565`), treinado em 25/11 com sessões **01, 02 e 05** e os negativos `neg-boa`, `neg-sala`, `neg-musica`. Não foi copiado para `moah-verificador.onnx` (`749fb6fa…`) nem para `moah-experimental.onnx` (`04fcd7bb…`). `validado` segue `false`.
 
-## Próximo capítulo — ativação
+### Próximo capítulo — ativação
 
 As lacunas do primeiro módulo estão na seção acima. Este capítulo continua o trabalho acústico. Calibração e treino ficam pausados. O candidato 05 não entra no verificador em uso e `validado` continua `false`. Desde 03/12/2026 o uso diário segue a entrada padrão do PipeWire. `--microfone jbl` e `--microfone camera` continuam explícitos e não caem na outra entrada. A simulação está em `scripts/voz/test_entrada_pipewire.py`. A prova no Debian com JBL e webcam continua em aberto. Relato: [2026-12-03-003](../cursror-dev/execucoes/2026-12-03-003-entrada-padrao.md). O laço diário, sem repetir as flags:
 
@@ -170,37 +235,17 @@ O aviso de reunião da Imex fica na fila `jobs`, no tipo `aviso_agenda`. O laço
 
 O lembrete local fica na fila `jobs` e sobrevive ao encerramento do processo, no domínio em que foi criado. A fala só sai com `voz uso` aberto nesse domínio, depois que o turno termina, na voz Faber já configurada. Com o computador desligado não há aviso. Se o prazo passou com o processo parado, a reabertura anuncia esse vencido uma vez; a recorrência não repete os ciclos perdidos e o próximo disparo conta a partir da retomada. Prova automática da fila: [2026-11-30-001](../cursror-dev/execucoes/2026-11-30-001-lembrete-persistencia.md), commit `624b5e1`. Prova automática do turno: [2026-11-30-002](../cursror-dev/execucoes/2026-11-30-002-lembrete-turno.md), commit `c411dea`. Em 30/11/2026 Airton relatou que, no JBL, o lembrete esperou a resposta terminar e foi anunciado corretamente. Cancelamento e retomada depois do reinício continuam sem relato manual.
 
-## Code review IMEX — 03/12/2026
+<a id="manutencao"></a>
 
-A CLI delega análise ao `cursor agent` em modo `ask`. O contrato não fixa voto nem uma norma. A voz continua de fora. O teste automático usa executor simulado e não declara a integração completa. No Debian, a conferência real viu o comando, a falta de login da CLI, `devops-imex` na lista e a skill `review-us-imex` fora das pastas que essa CLI carrega. O servidor de arquitetura não apareceu nessa lista. Nenhum prompt de review foi enviado e nada foi escrito no Azure. Guia: [review IMEX](operacao/review-imex.md). Relatos: [2026-12-03-001](../cursror-dev/execucoes/2026-12-03-001-review-us-imex-leitura.md) e [2026-12-03-002](../cursror-dev/execucoes/2026-12-03-002-review-delegacao.md). Decisão: [ADR 0021](arquitetura/decisoes/0021-delegacao-de-review-imex.md).
+## Histórico Git e manutenção
 
-## Consulta ao Yogurt
-
-Implementada em 01/12/2026, à parte do módulo de rotina. A CLI e a voz leem reuniões, notas e transcrição pelo soquete local do Yogurt. O resumo usado é o que o Yogurt já escreveu. A extração de decisão e ação é local e não chama modelo remoto. A pendência só entra com domínio explícito. A gravação continua manual. O teste automático está em `tests/yogurt.test.ts` e no relato [2026-12-01-001](../cursror-dev/execucoes/2026-12-01-001-yogurt.md). Nesta data o aplicativo não estava instalado, então não há reunião real nem medida no JBL. Guia: [yogurt](operacao/yogurt.md).
-
-## Avisos de reunião — 01/12/2026
-
-O capítulo 6 avisava 10 e 2 minutos só com o laço aberto e descartava a reunião depois do início. O pedido de 01/12 pede aviso espontâneo, pergunta no começo, pergunta aos 5 minutos, repetição configurável e encerramento quando Airton entra ou diz que não vai. Isso está no teste automático, sem commit. A fala no JBL, o `notify-send` nesta sessão e a extensão no Chrome não foram exercitados. Próximo passo: criar um evento de teste na agenda Imex para daqui a alguns minutos e seguir o roteiro de [2026-12-01-002](../cursror-dev/execucoes/2026-12-01-002-avisos-reuniao.md).
-
-## Git
+### Git
 
 - Em 30/11/2026 a retomada dos lembretes está em `624b5e1` (`fix(lembretes): garante persistencia e retomada apos reinicio`), sobre `5ae429a`. A coordenação com o turno está em `c411dea`. A consulta falada de pendências e checkpoint está em `4c4c5ab`. O resumo “como está meu dia?” está em `ea4ae56`. Os avisos proativos da agenda Imex estão na árvore local, depois desse commit, ainda sem commit próprio. A nota de 27/11 que fixava `origin/main` em `d518735` é o estado daquela hora. A nota de 25/11 que fixava `5901269` também é histórica.
 - [MOAH-038](../ideias.md#moah-038--chamada-e-pedido-na-mesma-frase) e [MOAH-039](../ideias.md#moah-039--manter-a-voz-de-quem-iniciou-o-pedido) continuam planejados. [MOAH-040](../ideias.md#moah-040--acompanhar-relato-de-fala-duplicada) continua observação.
 - `validado` permanece `false`. O modo produção recusa confirmação acústica sem `validado: true` e `limiarOperacional`. O modo teste não grava o manifesto.
 - Áudio, ONNX, credenciais e memória real ficam fora do Git.
 
-## Manutenção
+### Manutenção
 
-Ao fechar capítulo: atualize este arquivo, link o relatório em `cursror-dev/execucoes/`, não versionar áudio, pesos nem credenciais.
-## Conversa natural e clima — 07/12/2026
-
-Sobre `223fe5d`, implementado capítulo de organização do contexto, tom de conversa, limpeza da sessão encerrada e previsão real de hoje/amanhã pela Open-Meteo. Sem cidade, pergunta; `MOAH_WEATHER_CITY` é opcional. Histórico corporativo não é enviado ao serviço de clima. A evidência vale por 15 minutos. Conversa sobre corrida usa a previsão recente no contexto do modelo. Não há prova no Debian/JBL nem restauração comprovada do servidor LLM. O novo trabalho foi preparado em checkout separado e não publicado no remoto. Contrato: [produto](produto/conversa-voz.md). Execução e limites: [relatório](../cursror-dev/execucoes/2026-12-07-004-conversa-voz-contexto.md). Próximo passo: aplicar a entrega sobre a versão em uso e validar modelo por texto, depois a conversa no microfone seguindo [roteiro](operacao/conversa-voz-teste.md).
-
-## Motor local e conversa por texto — 07/12/2026
-
-Sobre `e1ef329`, o patch do modelo local foi aplicado e `bash scripts/llm/preparar-local.sh` rodou neste Debian. Ollama 0.40.21, serviço de usuário em loopback, `qwen3.5:9b` na RTX 5070 com contexto 4096 e processador 100% GPU. O config privado ganhou `llm` depois do diagnóstico real, com backup e modo 0600; Google, review, fuso e voz foram mantidos. A conversa por texto veio do modelo, pediu o que organizar, respondeu Curitiba e encerrou em “Beleza MOAH, obrigado!”. O microfone não foi exercitado. Próximo passo de Airton: `npm run moah -- voz uso`. [Preparação](operacao/modelo-local-voz.md), [roteiro](../cursror-dev/18-ativar-modelo-local-voz.md) e [relatório](../cursror-dev/execucoes/2026-12-07-006-modelo-local-voz.md).
-
-
-## Dot para o MOAH — 11/12/2026
-
-Registrado por pedido de Airton em branch própria: [levantamento e plano](produto/dot-para-moah.md), MOAH-049. Pesquisa oficial separada de propostas técnicas e detalhes internos não confirmados. Entrega documental; não implementa memória, proatividade ou novos executores. Reusa contratos existentes. Próximo capítulo sugerido: inspecionar continuidade/isolamento do diálogo e validar correções e respostas curtas antes de ampliar escopo.
+Ao fechar um capítulo, atualize a seção correspondente e vincule o relatório em `cursror-dev/execucoes/`. Registre a data e diferencie testes simulados de validações reais. Preserve os resultados anteriores como histórico. Não versione áudio, pesos nem credenciais.
