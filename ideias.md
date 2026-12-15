@@ -326,3 +326,19 @@ Pedido explícito: fazer funcionar a conversa e priorizar a indisponibilidade. L
 - Próximo passo: inspecionar diálogo atual e fechar um capítulo de continuidade/isolamento antes de ampliar memória ou autonomia.
 - Decisões pendentes: esquema de memória, recuperação, gatilhos e limites serão refinados por etapa. Não adotar banco vetorial ou infraestrutura remota por suposição.
 - Fonte e aceite: [Dot para o MOAH](docs/produto/dot-para-moah.md). Sem mudança de runtime neste registro.
+
+## MOAH-051 — Descoberta de recursos no SSD
+
+- Data: 15/12/2026.
+- Origem: pedido explícito de Airton para catalogar o SSD e deixar de depender de caminhos absolutos.
+- Estado: implementado e validado na branch `feature/agent-discovery`; seleção do workspace Cursor e autenticação da CLI continuam pendentes.
+- Responsabilidade: catálogo local, sem autorização de execução. Imex, Aluai e pessoal permanecem isolados.
+- Proposta técnica adotada: inode como identidade, SQLite versão 6, inventário regenerável em `moah-data` e diagnóstico separado de workspace, skill e MCP.
+- Decisão pendente: qual candidato autorizar e se `review.workspace` deve ser regravado. A memória diária ainda não muda de diretório porque credenciais e voz não foram copiadas.
+- Fonte: [arquitetura](docs/arquitetura/workspace-discovery.md) e [operação](docs/operacao/workspace-discovery.md).
+
+## MOAH-050 — Continuidade do diálogo e análise assíncrona de US
+
+Registrado em 14/12/2026 a pedido explícito de Airton. A responsabilidade pela interpretação, aprovação contextual e acompanhamento é do MOAH. A governança da análise permanece com o Cursor IMEX. A proposta técnica usa interpretação estruturada, uma fila privada e consultas de estado vinculadas à sessão.
+
+O recorte de texto foi implementado e validado com o Qwen local e serviços simulados. Continuam pendentes a prova com microfone e o ambiente corporativo autorizado. A retenção dos relatórios e a interrupção por voz durante a síntese dependem de decisão posterior. Consulte o [diagnóstico](docs/diagnosticos/voice-ultron-estabilizacao.md) e a [execução](cursror-dev/execucoes/2026-12-14-voz-dialogo.md).

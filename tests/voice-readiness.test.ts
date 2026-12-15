@@ -1,3 +1,4 @@
+import { intents } from "../src/application/conversation/dialogue-intents.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -5,6 +6,8 @@ import test from "node:test";
 import { voiceReadiness } from "../src/bootstrap/voice-readiness.js";
 import { emptyDialogue, executeDialogueTurn } from "../src/application/voice/voice-dialogue.js";
 import { OpenAiCompatibleProvider } from "../src/infrastructure/llm/openai-compatible.js";
+import { DIALOGUE_SCHEMA } from "../src/application/conversation/dialogue-interpreter.js";
+import { LlmProviderError } from "../src/domain/llm.js";
 import { cliWorkspace, runCli } from "./helpers.js";
 
 const model = "qwen3.5:9b";
@@ -17,7 +20,7 @@ function fakeFetch(options: { status?: number; content?: unknown; noModels?: boo
     if (options.failure) throw new DOMException("segredo-sintetico", options.failure);
     if (String(url).endsWith("/api/tags")) return new Response(JSON.stringify({ models: options.noModels ? [] : [{ name: model }] }));
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    assert.deepEqual(body.response_format, { type: "json_object" });
+    assert.deepEqual(body.response_format, { type: "json_schema", json_schema: { ...DIALOGUE_SCHEMA, strict: true } });
     assert.equal(body.reasoning_effort, "none");
     return new Response(JSON.stringify(options.content ?? good), { status: options.status ?? 200 });
   }) as typeof fetch;
@@ -95,6 +98,24 @@ test("diagnóstico distingue conexão, timeout, autenticação, HTTP e contrato 
   }
 });
 
+test("falha de conexão preserva apenas o código técnico seguro da causa", async () => {
+  const cause = Object.assign(new Error("mensagem privada sintética"), { code: "ECONNRESET" });
+  const provider = new OpenAiCompatibleProvider({
+    baseUrl: configured.baseUrl,
+    model,
+    timeoutMs: 1000,
+    apiKey: null,
+    fetchImpl: (async () => { throw new TypeError("fetch failed", { cause }); }) as typeof fetch,
+  });
+  await assert.rejects(
+    provider.complete({ messages: [], tools: [], responseFormat: "json" }),
+    (error: unknown) => error instanceof LlmProviderError
+      && error.category === "conexao"
+      && error.transportCode === "ECONNRESET"
+      && !error.message.includes("mensagem privada sintética"),
+  );
+});
+
 test("o log do usuário recebe capacidades e explicação; falha temporária preserva contexto e recupera", async () => {
   const w = cliWorkspace();
   const base = { context: { dataDir: w.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date() }, domain: "pessoal" as const, google: { clientId: null, clientSecret: null, calendarios: {} }, provider: null };
@@ -110,6 +131,7 @@ test("o log do usuário recebe capacidades e explicação; falha temporária pre
     assert.equal(lost.dialogo.falhaModelo, "conexao");
     let observed = "";
     const provider = { id: "openai-compatible" as const, model, async complete(request: import("../src/domain/llm.js").LlmCompletionRequest) {
+    if (request.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
       observed = JSON.stringify(request.messages);
       return { provider: "openai-compatible" as const, model, content: '{"kind":"clarify","text":"Qual parte da sua rotina você quer organizar?"}', toolCalls: [] };
     } };
@@ -119,4 +141,18 @@ test("o log do usuário recebe capacidades e explicação; falha temporária pre
     assert.equal(recovered.tool, null);
     assert.equal(recovered.dialogo.falhaModelo, null);
   } finally { w.cleanup(); }
+});
+
+test("erros de transporte na leitura do corpo e resposta inválida têm causas seguras distintas", async () => {
+  for (const [code, category] of [["ECONNREFUSED", "conexao"], ["UND_ERR_SOCKET", "conexao"], ["UND_ERR_BODY_TIMEOUT", "timeout"]] as const) {
+    const fetchImpl = async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError("privado", { cause: { code } })); },
+    }));
+    const provider = new OpenAiCompatibleProvider({ ...configured, apiKey: null, fetchImpl });
+    await assert.rejects(provider.complete({ messages: [], tools: [] }), (e: unknown) =>
+      e instanceof LlmProviderError && e.category === category && e.transportCode === code && !e.message.includes("privado"));
+  }
+  const broken = new OpenAiCompatibleProvider({ ...configured, apiKey: null, fetchImpl: async () => Response.json({ choices: [{ message: {} }] }) });
+  await assert.rejects(broken.complete({ messages: [], tools: [] }), (e: unknown) =>
+    e instanceof LlmProviderError && e.category === "resposta_invalida");
 });

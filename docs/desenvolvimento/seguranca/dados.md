@@ -16,6 +16,8 @@ Credenciais ficam em armazenamento apropriado ao ambiente, fora do Git, prompts,
 
 Redação de logs é defesa adicional, não justificativa para coletar segredos. Registrar parâmetros sensíveis apenas como referência ou resumo protegido.
 
+A descoberta do SSD, em 15/12/2026, não lê `.env`, não guarda valores de `mcp.json` e remove usuário e senha de URL Git antes de persistir. O catálogo não autoriza execução nem envio do inventário para fora da máquina.
+
 ## Auditoria mínima
 
 Guardar ID da ação/aprovação, domínio, ferramenta, alvo sanitizado, versão da política, estado, instante e evidência de resultado. O prompt 14 grava esses campos no SQLite local. Quem consegue escrever no arquivo consegue alterar a auditoria. Não é um log inviolável. Retenção e backup desse registro ainda não foram definidos.

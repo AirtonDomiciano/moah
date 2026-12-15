@@ -12,6 +12,7 @@ Responsabilidade: execução local, limitações, medições e recuperação.
 - [Avisos de reunião](avisos-reuniao.md): agenda Imex, fala em segundo plano e participação.
 - [Yogurt](yogurt.md): consulta local de reuniões gravadas no Yogurt. A gravação continua manual.
 - [Review IMEX](review-imex.md): delegação de análise de US ao Cursor Agent. Publicação e voto ainda não saem da CLI.
+- [Descoberta de recursos](workspace-discovery.md): varredura do SSD, catálogo e diagnóstico do Cursor IMEX.
 - [Voz](voz.md): ativação pelo nome; headset medido e nome falado ainda sem detector.
 - [Relatório da primeira entrega](../../cursror-dev/execucoes/2026-10-28-001-prompt-00.md).
 - [Relatório da conversa](../../cursror-dev/execucoes/2026-10-29-001-prompt-11.md).

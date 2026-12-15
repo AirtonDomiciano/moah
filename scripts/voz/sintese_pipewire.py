@@ -9,6 +9,8 @@ import json
 import os
 import subprocess
 import tempfile
+import sys
+import time
 from pathlib import Path
 
 VOZ_PADRAO = "faber"
@@ -25,10 +27,15 @@ _reproducao: subprocess.Popen[bytes] | None = None
 
 def _executar(comando: list[str]) -> None:
     global _reproducao
+    inicio = time.perf_counter()
     _reproducao = subprocess.Popen(comando, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     codigo = _reproducao.wait()
     erro = _reproducao.stderr.read().decode("utf-8", "replace").strip() if _reproducao.stderr else ""
     _reproducao = None
+    if os.environ.get("MOAH_DIALOGUE_DIAGNOSTICS") == "1":
+        chave = "reproducaoMs" if comando[0] == "pw-play" else "sinteseMs"
+        print(json.dumps({"evento": "audio", chave: round((time.perf_counter() - inicio) * 1000),
+                          "sucesso": codigo == 0}), file=sys.stderr, flush=True)
     if codigo != 0:
         raise subprocess.CalledProcessError(codigo, comando, stderr=erro)
 
@@ -133,7 +140,7 @@ def falar(destino: str, texto: str, voz: str | None = None) -> None:
             sintetizar_piper(escolhida, texto, arquivo)
             reproduzir(destino, arquivo)
     except Exception as exc:
-        detalhe = " ".join(str(exc).split()) or type(exc).__name__
+        detalhe = type(exc).__name__
         print(f"erro=Piper falhou ({escolhida}): {detalhe}. Usando espeak.", flush=True)
         falar_espeak(destino, texto)
 
@@ -147,8 +154,7 @@ def falar_seguro(destino: str, texto: str) -> str | None:
         falar(destino, texto)
         return None
     except Exception as exc:
-        detalhe = str(exc).strip()
-        return detalhe or type(exc).__name__
+        return type(exc).__name__
 
 
 def saudacao(destino: str) -> None:

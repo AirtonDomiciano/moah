@@ -1,3 +1,4 @@
+import { intents } from "../src/application/conversation/dialogue-intents.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { answerWeather, weatherIsFresh } from "../src/application/agenda/weather-dialogue.js";
@@ -30,6 +31,7 @@ test("chamada, previsão, comentário sobre corrida, agradecimento com continua�
     { kind: "end", text: "Até depois, Airton!" },
   ];
   const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete(r) {
+    if (r.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
     calls.push(r);
     return { provider: "openai-compatible", model: "fixture", content: JSON.stringify(script.shift()), toolCalls: [] };
   } };
@@ -100,6 +102,7 @@ test("previsão expirada não é evidência atual no contexto e é retirada do h
   state.turns = [{ papel: "moah", texto: stale.resumo }];
   let seen: LlmCompletionRequest | undefined;
   const provider: LlmProvider = { id: "openai-compatible", model: "fixture", async complete(r) {
+    if (r.responseSchema?.name === "moah_intent") return { provider: "openai-compatible" as const, model: "fixture", content: JSON.stringify({ intencao: intents.general }), toolCalls: [] };
     seen = r;
     return { provider: "openai-compatible", model: "fixture", content: '{"kind":"reply","text":"Preciso consultar uma previsão recente."}', toolCalls: [] };
   } };

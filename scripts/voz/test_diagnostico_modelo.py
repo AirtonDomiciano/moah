@@ -22,6 +22,15 @@ class DiagnosticoModelo(unittest.TestCase):
         self.assertNotIn("TOKEN", output.getvalue())
         self.assertNotIn("endpoint", safe)
 
+    def test_ponte_preserva_codigo_e_tempos(self):
+        event = {"evento": "dialogo", "origem": "modelo", "decisao": "degradado",
+                 "categoria": "conexao", "codigoTransporte": "ECONNRESET", "confirmacao": False,
+                 "interpretacaoMs": 15, "execucaoMs": 1, "intencao": "esclarecer", "contexto": "pessoal"}
+        output = io.StringIO()
+        with redirect_stderr(output):
+            _publicar_diagnostico(json.dumps(event))
+        self.assertEqual(json.loads(output.getvalue()), event)
+
     def test_sucesso_so_aparece_quando_solicitado(self):
         event = json.dumps({"evento": "dialogo", "origem": "modelo", "decisao": "resposta", "categoria": None})
         output = io.StringIO()

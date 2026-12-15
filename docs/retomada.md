@@ -1,8 +1,9 @@
 # Ponto de retomada do MOAH
 
-## Diagramas do ecossistema — 15/12/2026
+## Consulta de agenda entre turnos — 11/12/2026
+Não há issue do GitHub para este recorte. As issues abertas [#2](https://github.com/AirtonDomiciano/moah/issues/2) e [#3](https://github.com/AirtonDomiciano/moah/issues/3) continuam a visão geral e o agente de reuniões; não descrevem este capítulo. A lista pública em 11/12/2026 também não tem outro item deste recorte.
 
-[Seis diagramas de arquitetura](arquitetura/diagramas.md) distinguem componentes existentes e integrações planejadas. Mudança apenas documental.
+Na sessão com modelo, “Tenho alguma reunião hoje?” guarda a consulta e resolve “hoje” pelo relógio e pelo fuso. Se a fala não diz o domínio, a resposta pede só o domínio, mesmo que o modelo devolva o domínio da sessão dentro de um objeto. “Hoje, 10 de dezembro” não repete a pergunta da data. Uma resposta curta cuja interpretação traz o domínio da sessão, como o objeto `{dominio, filtro}`, completa o pedido e consulta. Outro domínio é recusado pela política e a sessão não muda. “Amanhã” troca a data já guardada; um `filtro` do modelo não a desfaz. “Seria apenas essa?” consulta de novo e fala os eventos devolvidos. Texto do modelo que afirma reunião ou horário não é falado; se vier junto de uma despedida, a sessão encerra sem esse texto. O diagnóstico marca `consultaAgenda`, `resultadoAgenda` e `quantidade`, sem título, link ou token. Prova automática: [2026-12-11-001](../cursror-dev/execucoes/2026-12-11-001-agenda-parametros.md). O recorte de [10/12](../cursror-dev/execucoes/2026-12-10-001-agenda-continua.md) cobria a fala, não o `valor` em objeto. Não houve consulta à agenda real nem prova no JBL.
 
 ## Observabilidade local — 12/12/2026
 
@@ -10,10 +11,21 @@ Não há issue deste recorte. A branch `feature/observabilidade-grafana` sai de 
 
 `npm test` passou com 198 testes. A sonda sintética chegou ao Loki, ao Prometheus e ao Tempo. O P95 do histograma nativo, com duas amostras de 1 ms, foi 0,001 s. O turno “Que horas são?” falou a mesma frase com a telemetria desligada e ligada; o flush de 20 eventos levou 60,75 ms. Node Exporter leu a memória do host e foi parado. O Docker não tem runtime NVIDIA, então GPU, VRAM e temperatura não têm série. Prova: [2026-12-12-001](../cursror-dev/execucoes/2026-12-12-001-observabilidade-grafana.md). Operação: [observabilidade](operacao/observabilidade.md). Não houve microfone nem chamada ao Ollama.
 
-## Consulta de agenda entre turnos — 11/12/2026
-Não há issue do GitHub para este recorte. As issues abertas [#2](https://github.com/AirtonDomiciano/moah/issues/2) e [#3](https://github.com/AirtonDomiciano/moah/issues/3) continuam a visão geral e o agente de reuniões; não descrevem este capítulo. A lista pública em 11/12/2026 também não tem outro item deste recorte.
 
-Na sessão com modelo, “Tenho alguma reunião hoje?” guarda a consulta e resolve “hoje” pelo relógio e pelo fuso. Se a fala não diz o domínio, a resposta pede só o domínio, mesmo que o modelo devolva o domínio da sessão dentro de um objeto. “Hoje, 10 de dezembro” não repete a pergunta da data. Uma resposta curta cuja interpretação traz o domínio da sessão, como o objeto `{dominio, filtro}`, completa o pedido e consulta. Outro domínio é recusado pela política e a sessão não muda. “Amanhã” troca a data já guardada; um `filtro` do modelo não a desfaz. “Seria apenas essa?” consulta de novo e fala os eventos devolvidos. Texto do modelo que afirma reunião ou horário não é falado; se vier junto de uma despedida, a sessão encerra sem esse texto. O diagnóstico marca `consultaAgenda`, `resultadoAgenda` e `quantidade`, sem título, link ou token. Prova automática: [2026-12-11-001](../cursror-dev/execucoes/2026-12-11-001-agenda-parametros.md). O recorte de [10/12](../cursror-dev/execucoes/2026-12-10-001-agenda-continua.md) cobria a fala, não o `valor` em objeto. Não houve consulta à agenda real nem prova no JBL.
+## Diagramas do ecossistema — 15/12/2026
+
+[Seis diagramas de arquitetura](arquitetura/diagramas.md) distinguem componentes existentes e integrações planejadas. Mudança apenas documental.
+
+## Descoberta de recursos — 15/12/2026
+
+Na branch `feature/agent-discovery`, o catálogo do SSD passa a localizar projetos, agentes, skills e workspaces sem tratar o nome da pasta como identidade. A varredura fria leu 17.117 diretórios em 37,8 s. A seguinte, já sem `.Trash-1000`, não inseriu duplicata e marcou 20 recursos indisponíveis. O workspace configurado do Cursor IMEX não existe; o diretório com `.cursor` está em `IMEX/WEB/Outros/agent-code-review/ia-work`. Há 30 candidatos, nenhum autorizado. A CLI do Cursor está instalada e não autenticada. A skill `review-us-imex` não apareceu. A cópia do SQLite em `moah-data` preservou 2 registros e a origem em casa; contas e voz não foram copiadas. `npm test`: 290 testes. Guia: [operação](operacao/workspace-discovery.md). Não houve merge.
+
+## Diálogo por voz — 14/12/2026
+
+Na branch `voice-ultron-for-moah`, o capítulo MOAH-050 consolidou interpretação, estado de sessão e delegação para o Cursor IMEX. O Qwen local passou em 68/68 cenários e numa conversa de oito turnos com agenda e executor simulados. A suíte local passou em 279 testes de comportamento e 3 de arquitetura. O diagnóstico do modelo retornou pronto. A CLI do Cursor existe, mas o workspace configurado está ausente e a integração corporativa não foi validada. A prova com microfone permanece pendente.
+
+Leia o [diagnóstico](diagnosticos/voice-ultron-estabilizacao.md), as [medições](diagnosticos/voice-ultron-qwen.json) e o [registro de execução](../cursror-dev/execucoes/2026-12-14-voz-dialogo.md). Para repetir a validação sintética, execute `npm run build` e `npm run validar-dialogo`.
+
 
 ## Organização do código — 07/12/2026
 

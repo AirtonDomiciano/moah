@@ -26,7 +26,6 @@
   "src/application/agenda/meeting-followup.ts -> ../../infrastructure/google/calendar.js",
   "src/application/agenda/meeting-followup.ts -> node:fs",
   "src/application/agenda/meeting-followup.ts -> node:path",
-  "src/application/conversation/utterance-interpretation.ts -> ../../infrastructure/llm/simulator.js",
   "src/application/memory/work-log.ts -> ../../infrastructure/paths.js",
   "src/application/memory/work-log.ts -> ../../infrastructure/storage/database.js",
   "src/application/memory/work-log.ts -> ../../infrastructure/storage/lock.js",

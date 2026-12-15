@@ -55,16 +55,19 @@ export function reviewAgentArgs(workspace: string, prompt: string): string[] {
 
 export async function inspectCursorReview(settings: ReviewConfig, home: string): Promise<ReviewContext> {
   const workspaceConfigurado = settings.workspace !== null;
-  const workspaceExiste = settings.workspace !== null && fs.existsSync(settings.workspace);
+  const workspaceExiste = settings.workspace !== null && fs.statSync(settings.workspace, { throwIfNoEntry: false })?.isDirectory() === true;
+  // An absent cwd also yields ENOENT. Probe the CLI independently and never
+  // look up project integrations in an unrelated workspace.
+  const probeDir = workspaceExiste ? settings.workspace : home;
   const skill = locateReviewSkill(settings.workspace, home);
-  const version = await runCapture(settings.comando, ["agent", "--version"], settings.workspace, 10_000);
-  const status = await runCapture(settings.comando, ["agent", "status"], settings.workspace, 10_000);
-  const mcps = await runCapture(settings.comando, ["agent", "mcp", "list"], settings.workspace, 15_000);
-  const comandoDisponivel = version.started && status.spawnError !== "enoent" && mcps.spawnError !== "enoent";
+  const version = await runCapture(settings.comando, ["agent", "--version"], probeDir, 10_000);
+  const status = await runCapture(settings.comando, ["agent", "status"], probeDir, 10_000);
+  const mcps = workspaceExiste ? await runCapture(settings.comando, ["agent", "mcp", "list"], settings.workspace, 15_000) : null;
+  const comandoDisponivel = version.started && status.spawnError !== "enoent";
   const statusText = `${status.stdout}\n${status.stderr}`;
   const authAusente = AUTH_FAILURE.test(statusText);
   const autenticado = comandoDisponivel && status.exitCode === 0 && !authAusente && statusText.trim() !== "";
-  const names = parseMcpNames(`${mcps.stdout}\n${mcps.stderr}`);
+  const names = mcps ? parseMcpNames(`${mcps.stdout}\n${mcps.stderr}`) : [];
   return {
     comandoDisponivel,
     autenticado,

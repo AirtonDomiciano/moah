@@ -70,7 +70,26 @@ def consultar_pedido(
     return fala, None, encerrar
 
 
-_DIAG_CHAVES = ("evento", "origem", "decisao", "provedor", "modelo", "duracaoMs", "etapa", "categoria", "consultaAgenda", "resultadoAgenda", "quantidade")
+_DIAG_CHAVES = (
+    "evento",
+    "origem",
+    "decisao",
+    "provedor",
+    "modelo",
+    "duracaoMs",
+    "etapa",
+    "categoria",
+    "consultaAgenda",
+    "resultadoAgenda",
+    "quantidade",
+    "intencao",
+    "codigoTransporte",
+    "interpretacaoMs",
+    "execucaoMs",
+    "ferramenta",
+    "contexto",
+    "confirmacao",
+)
 
 
 def _linhas_diagnostico(stderr: str) -> list[str]:
@@ -92,9 +111,11 @@ def _linhas_diagnostico(stderr: str) -> list[str]:
                 continue
             valor = payload[chave]
             if isinstance(valor, bool):
+                if chave == "confirmacao":
+                    seguro[chave] = valor
                 continue
             if valor is None:
-                if chave in ("provedor", "modelo", "categoria", "resultadoAgenda"):
+                if chave in ("provedor", "modelo", "categoria", "resultadoAgenda", "ferramenta"):
                     seguro[chave] = None
                 continue
             if isinstance(valor, (int, float)) and not isinstance(valor, bool):

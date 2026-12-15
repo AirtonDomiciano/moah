@@ -1,9 +1,7 @@
 import fs from "node:fs";
-import { completenessIntent } from "../domain/completeness.js";
 import path from "node:path";
 import { settleAgendaNotice, syncImexAgendaNotices } from "../application/agenda/agenda-notices.js";
 import { continueRecurringReminder, settlePendingReminder } from "../application/runtime/jobs.js";
-import { answerSpokenRequest } from "../application/agenda/day-routine.js";
 import { emptyDialogue, executeDialogueTurn, readDialogueFile, writeDialogueFile } from "../application/voice/voice-dialogue.js";
 import { VoiceSession, type VoicePorts } from "../application/voice/voice-session.js";
 import { isDomain, type Domain } from "../domain/constants.js";
@@ -13,6 +11,7 @@ import { fixtureWakeDetector, unavailableWakeDetector, voicePanel, type VoiceSam
 import { playbackTarget, probeHeadset } from "../infrastructure/audio/audio-probe.js";
 import { loadConfig, resolveReviewSettings } from "../infrastructure/config.js";
 import { cursorReviewExecutor, cursorReviewProbe } from "../infrastructure/review/cursor-review.js";
+import { analysisTasks } from "../infrastructure/review/analysis-tasks.js";
 import { voiceReadiness } from "../bootstrap/voice-readiness.js";
 import { resolveVoiceModel } from "../bootstrap/voice-model.js";
 import { resolveDirs } from "../infrastructure/paths.js";
@@ -82,19 +81,6 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
     const config = loadConfig(dirs.configDir);
     const modelo = resolveVoiceModel(config.llm, process.env);
     const voiceContext = { dataDir: dirs.dataDir, timeZone: config.timezone, now: () => new Date() };
-    if (dialogo === null && !completenessIntent(texto, emptyDialogue())) {
-      printJson(
-        await answerSpokenRequest({
-          context: voiceContext,
-          domain: dominioRaw,
-          text: texto,
-          google: config.google,
-          provider: modelo.provider,
-          yogurt: config.yogurt,
-        }),
-      );
-      return true;
-    }
     const reviewSettings = resolveReviewSettings(config.review, process.env);
     const result = await executeDialogueTurn({
       context: voiceContext,
@@ -104,6 +90,8 @@ export async function handleVoice(parsed: ParsedArgs): Promise<boolean> {
       google: config.google,
       provider: modelo.provider,
       modeloFalha: modelo.falha,
+      agendaDomains: [...new Set([dominioRaw, ...(process.env.MOAH_VOICE_AGENDA_DOMAINS ?? "").split(",").map(value => value.trim()).filter(isDomain)])],
+      ...(dialogo ? { tasks: analysisTasks(dirs.dataDir, reviewSettings.timeoutMs) } : {}),
       cidadeClima: process.env.MOAH_WEATHER_CITY ?? null,
       yogurt: config.yogurt,
       review: {

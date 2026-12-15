@@ -1,3 +1,4 @@
+import { checks, intents } from "../src/application/conversation/dialogue-intents.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -115,7 +116,7 @@ test("a conversa resolve a US, não repete o review e encerra só quando a frase
       state: pending.dialogo,
     });
     assert.equal(calls, 1);
-    assert.match(repeated.speak ?? "", /já foi encaminhado/);
+    assert.match(repeated.speak ?? "", /já registrei/i);
 
     const another = await executeDialogueTurn({
       ...base,
@@ -190,7 +191,7 @@ test("encerrar a conversa não cancela o lembrete já gravado", async () => {
   }
 });
 
-test("o review fora do domínio imex não chama o executor", async () => {
+test("o pedido de review em outra sessão encaminha só a US ao executor da IMEX", async () => {
   const workspace = cliWorkspace();
   let calls = 0;
   try {
@@ -204,15 +205,18 @@ test("o review fora do domínio imex não chama o executor", async () => {
       review: {
         probe: { async inspect() { return ready(); } },
         executor: {
-          async run() {
+          async run(request) {
             calls += 1;
-            return transport({});
+            assert.equal(request.dominio, "imex");
+            assert.equal(request.us, 32265);
+            return transport({ stdout: envelope(successBody(request.execucao, request.us)) });
           },
         },
       },
     });
-    assert.equal(calls, 0);
-    assert.match(result.speak ?? "", /sessão imex/);
+    assert.equal(calls, 1);
+    assert.match(result.speak ?? "", /Review da US 32265 concluído/);
+    assert.equal(result.tool, "review_us");
     assert.equal(result.conversa, "aberta");
   } finally {
     workspace.cleanup();
@@ -277,8 +281,11 @@ test("fala incerta pede confirmação e só então encaminha o review", async ()
     const again = await executeDialogueTurn({ ...base, text: "Moa, blz reviu da US 32270.", state: emptyDialogue() });
     assert.equal(again.speak, "Airton, você quer que eu faça o code review da US 32270?");
     const corrected = await executeDialogueTurn({ ...base, text: "Não, é a 32266.", state: again.dialogo });
+    assert.deepEqual(seen, [32265]);
+    assert.equal(corrected.dialogo.proposta?.us, "32266");
+    const approved = await executeDialogueTurn({ ...base, text: "Isso.", state: corrected.dialogo });
     assert.deepEqual(seen, [32265, 32266]);
-    assert.match(corrected.speak ?? "", /Review da US 32266 concluído/);
+    assert.match(approved.speak ?? "", /Review da US 32266 concluído/);
 
     const offered = await executeDialogueTurn({ ...base, text: "kispa o review da US 32280", state: emptyDialogue() });
     assert.equal(offered.speak, "Airton, você quer que eu faça o code review da US 32280?");
@@ -303,7 +310,7 @@ test("fala incerta pede confirmação e só então encaminha o review", async ()
   }
 });
 
-test("pedido explícito de review não pede confirmação nem consulta o modelo", async () => {
+test("pedido explícito usa interpretação e verificação sem pedir nova confirmação ao usuário", async () => {
   const workspace = cliWorkspace();
   let modelCalls = 0;
   let reviews = 0;
@@ -317,9 +324,10 @@ test("pedido explícito de review não pede confirmação nem consulta o modelo"
       provider: {
         id: "simulator",
         model: "teste",
-        complete() {
+        async complete(request) {
           modelCalls += 1;
-          return Promise.reject(new Error("modelo fora do pedido explícito"));
+          const intencao = request.responseSchema?.name === "moah_check" ? checks[0] : intents.review;
+          return { provider: "simulator", model: "teste", content: JSON.stringify({ intencao }), toolCalls: [] };
         },
       },
       review: {
@@ -332,10 +340,79 @@ test("pedido explícito de review não pede confirmação nem consulta o modelo"
         } satisfies ReviewExecutor,
       },
     });
-    assert.equal(modelCalls, 0);
+    assert.equal(modelCalls, 2);
     assert.equal(reviews, 1);
     assert.match(result.speak ?? "", /Review da US 32265 concluído/);
     assert.equal(result.speak?.includes("você quer"), false);
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test("relógio exato usa caminho determinístico, encerra propostas antigas e mantém a sessão", async () => {
+  const workspace = cliWorkspace();
+  let modelCalls = 0;
+  const state = emptyDialogue();
+  state.assunto = "review";
+  state.turns = [
+    { papel: "usuario", texto: "Quais reuniões tenho hoje?" },
+    { papel: "moah", texto: "Não encontrei reuniões para hoje." },
+  ];
+  state.proposta = { intencao: "review_us", us: "32265" };
+  state.propostaGeral = "consultar agenda";
+  state.esclarecimento = { pergunta: "Você confirma consultar a agenda?", hipotese: null };
+  try {
+    const result = await executeDialogueTurn({
+      context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date("2026-12-12T15:04:00.000Z") },
+      domain: "imex",
+      text: "MOAH, que horas são?",
+      state,
+      google: { clientId: null, clientSecret: null, calendarios: {} },
+      provider: {
+        id: "openai-compatible",
+        model: "fixture",
+        async complete() {
+          modelCalls += 1;
+          throw new Error("o atalho do relógio não deveria consultar o modelo");
+        },
+      },
+    });
+
+    assert.equal(modelCalls, 0);
+    assert.match(result.speak ?? "", /12 horas e 4 minutos/);
+    assert.equal(result.dialogo.proposta, null);
+    assert.equal(result.dialogo.propostaGeral ?? null, null);
+    assert.equal(result.dialogo.esclarecimento, null);
+    assert.equal(result.dialogo.assunto, null);
+    assert.deepEqual(result.dialogo.turns.slice(0, 2), state.turns);
+    assert.equal(result.conversa, "aberta");
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test("atalho do relógio não captura frases compostas", async () => {
+  const workspace = cliWorkspace();
+  let modelCalls = 0;
+  try {
+    const result = await executeDialogueTurn({
+      context: { dataDir: workspace.dataDir, timeZone: "America/Sao_Paulo", now: () => new Date("2026-12-12T15:04:00.000Z") },
+      domain: "pessoal",
+      text: "Que horas são e me explica o que é uma API?",
+      state: emptyDialogue(),
+      google: { clientId: null, clientSecret: null, calendarios: {} },
+      provider: {
+        id: "openai-compatible",
+        model: "fixture",
+        async complete() {
+          modelCalls += 1;
+          return { provider: "openai-compatible", model: "fixture", content: '{"kind":"reply","text":"Uma API é um contrato entre programas."}', toolCalls: [] };
+        },
+      },
+    });
+
+    assert.equal(modelCalls, 1);
+    assert.equal(result.speak, "Uma API é um contrato entre programas.");
   } finally {
     workspace.cleanup();
   }
@@ -377,7 +454,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
         },
       },
     });
-    assert.equal(explained.speak, "Airton, você quer que eu faça o code review da US 32265?");
+    assert.equal(explained.status, "unavailable");
+    assert.equal(explained.dialogo.delegacaoPendente ?? null, null);
     assert.equal(explained.speak?.includes("fisqua"), false);
     assert.equal(explained.speak?.includes("Interpretei"), false);
     assert.equal(reviews, 0);
@@ -398,7 +476,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
         },
       },
     });
-    assert.equal(invented.speak, "Não entendi o que você quer com a US 32265.");
+    assert.equal(invented.status, "unavailable");
+    assert.equal(invented.dialogo.delegacaoPendente ?? null, null);
     assert.equal(invented.speak?.includes("99999"), false);
     assert.equal(reviews, 0);
 
@@ -418,7 +497,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
         },
       },
     });
-    assert.equal(foreign.speak, "Não entendi o que você quer com a US 32265.");
+    assert.equal(foreign.status, "unavailable");
+    assert.equal(foreign.dialogo.delegacaoPendente ?? null, null);
     assert.equal(foreign.speak?.includes("code review"), false);
     assert.equal(reviews, 0);
 
@@ -428,8 +508,8 @@ test("o modelo não executa review se inventar intenção, número ou explicaç�
       state: explained.dialogo,
       provider: null,
     });
-    assert.equal(reviews, 1);
-    assert.match(confirmed.speak ?? "", /Review da US 32265/);
+    assert.equal(reviews, 0);
+    assert.equal(confirmed.tool, null);
   } finally {
     workspace.cleanup();
   }
@@ -440,21 +520,23 @@ test("a CLI guarda e apaga o contexto temporário do diálogo", () => {
   const files = tempDir("moah-dialogo-");
   const file = path.join(files.dir, "sessao.json");
   try {
-    const heard = runCli(["voz", "pedido", "--texto", "que horas são", "--dialogo", file], workspace.env);
-    assert.equal(heard.status, 0);
-    const body = JSON.parse(heard.stdout) as { speak: string; conversa: string };
-    assert.equal(body.conversa, "aberta");
-    assert.match(body.speak, /hora/);
-    const saved = JSON.parse(fs.readFileSync(file, "utf8")) as VoiceDialogue;
-    assert.ok(saved.turns.length >= 2);
-    const closed = runCli(["voz", "pedido", "--texto", "Pode descansar.", "--dialogo", file], workspace.env);
-    assert.equal(closed.status, 0);
-    const end = JSON.parse(closed.stdout) as { speak: string; conversa: string };
-    assert.equal(end.conversa, "encerrada");
-    assert.equal(end.speak, "Até depois.");
-    const cleared = JSON.parse(fs.readFileSync(file, "utf8")) as VoiceDialogue;
-    assert.deepEqual(cleared.turns, []);
-    assert.equal(cleared.us, null);
+    for (const closing of ["Pode descansar.", "Agora não. Obrigado.", "Não preciso mais. Obrigado."]) {
+      const heard = runCli(["voz", "pedido", "--texto", "que horas são", "--dialogo", file], workspace.env);
+      assert.equal(heard.status, 0);
+      const body = JSON.parse(heard.stdout) as { speak: string; conversa: string };
+      assert.equal(body.conversa, "aberta");
+      assert.match(body.speak, /hora/);
+      const saved = JSON.parse(fs.readFileSync(file, "utf8")) as VoiceDialogue;
+      assert.ok(saved.turns.length >= 2);
+      const closed = runCli(["voz", "pedido", "--texto", closing, "--dialogo", file], workspace.env);
+      assert.equal(closed.status, 0);
+      const end = JSON.parse(closed.stdout) as { speak: string; conversa: string };
+      assert.equal(end.conversa, "encerrada");
+      assert.equal(end.speak, "Até depois.");
+      const cleared = JSON.parse(fs.readFileSync(file, "utf8")) as VoiceDialogue;
+      assert.deepEqual(cleared.turns, []);
+      assert.equal(cleared.us, null);
+    }
   } finally {
     workspace.cleanup();
     files.cleanup();

@@ -39,6 +39,10 @@ Comandos:
   moah voz aviso --id <job> --resultado entregue|falha|descartado [--erro <texto>]
   moah review contexto
   moah review us <número> [--execucao rev_<uuid>] [--dominio imex]
+  moah discovery scan|refresh|status|list|watch|doctor|classificar [--raiz <diretório>] [--dominio imex|aluai|pessoal|agentes|nao-classificado] [--tipo <tipo>] [--disponivel sim|nao|todos] [--nome <trecho>] [--id <id>]
+  moah agentes descobrir|listar|diagnostico|selecionar [--id <id>] [--aplicar sim]
+  moah projetos listar|buscar [--nome <trecho>]
+  moah dados estado|preparar --confirmar sim
   moah yogurt estado|habilitar|desabilitar
   moah yogurt listar [--de AAAA-MM-DD] [--ate AAAA-MM-DD] [--texto <assunto>]
   moah yogurt buscar --texto <assunto>

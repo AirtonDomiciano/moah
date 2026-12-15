@@ -87,3 +87,12 @@ test("CLI de texto reconhece completude sem arquivo de diálogo e não chama exe
     assert.match(body.speak, /número da US/);
   } finally { workspace.cleanup(); }
 });
+
+test("completude usa entidades compartilhadas e distingue consulta de critérios de aceite", () => {
+  for (const id of ["US-29-728", "US29728", "US 29.728", "US 29 728"]) {
+    assert.deepEqual(completenessIntent(`Analise se a ${id} está pronta`, prior), { us: "29728" });
+  }
+  assert.deepEqual(completenessIntent("Verifique se a US 29 72 está completa", prior), { us: null });
+  assert.equal(completenessIntent("Analise os critérios de aceite da US 29728", prior), null);
+  assert.equal(completenessIntent("Não verifique se a US 29728 está completa", prior), null);
+});
