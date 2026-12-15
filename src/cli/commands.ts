@@ -26,6 +26,7 @@ import { handleAccount } from "./conta.js";
 import { handleVoice } from "./voz.js";
 import { handleYogurt } from "./yogurt.js";
 import { handleReview } from "./review.js";
+import { handleDiscovery } from "./discovery.js";
 import { many, one, parseArgs, rejectUnknown } from "./parse-args.js";
 import {
   printActions,
@@ -217,6 +218,10 @@ export async function execute(argv: string[]): Promise<void> {
   }
 
   if (await handleReview(parsed, config.review, process.env)) {
+    return;
+  }
+
+  if (await handleDiscovery(parsed, { configDir: dirs.configDir, config, now: context.now })) {
     return;
   }
 

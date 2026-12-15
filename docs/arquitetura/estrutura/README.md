@@ -23,6 +23,7 @@ Organização aplicada em 07/12/2026, sobre `cae043a`. Decisão: [ADR 0025](../d
 | Clientes de modelos | `src/infrastructure/llm/` | `create-provider.ts`, `openai-compatible.ts` |
 | Calendar e OAuth | `src/infrastructure/google/` | `calendar.ts`, `oauth.ts` |
 | Transporte para Cursor | `src/infrastructure/review/` | `cursor-review.ts`, `analysis-tasks.ts`, `analysis-worker.ts` |
+| Catálogo de projetos, agentes e workspaces | `src/domain/discovery.ts`, `src/application/discovery/`, `src/infrastructure/discovery/` | `walk.ts`, `store.ts`, `run.ts`; CLI em `src/cli/discovery.ts` |
 | Cliente e socket do Yogurt | `src/infrastructure/yogurt/` | `client.ts`, `paths.ts` |
 | Configuração e diretórios locais | `src/infrastructure/` | `config.ts`, `paths.ts` |
 | Telemetria opcional | `src/domain/observability.ts`, `src/infrastructure/observability/` | contrato no domínio; OTLP só com `MOAH_OBSERVABILITY_ENABLED=true` |

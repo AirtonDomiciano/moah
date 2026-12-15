@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const MIGRATION_V1 = `
 CREATE TABLE records (
@@ -200,10 +200,80 @@ DROP TABLE calendar_events;
 ALTER TABLE calendar_events_v5 RENAME TO calendar_events;
 `;
 
+export const MIGRATION_V6 = `
+CREATE TABLE discovery_roots (
+  id TEXT PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE resources (
+  id TEXT PRIMARY KEY,
+  root_id TEXT NOT NULL REFERENCES discovery_roots(id),
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  domain TEXT NOT NULL,
+  relative_path TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  capabilities_json TEXT NOT NULL,
+  metadata_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('disponivel', 'indisponivel', 'ambiguo')),
+  discovered_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  verified_at TEXT NOT NULL,
+  inode_key TEXT
+);
+
+CREATE INDEX idx_resources_root_status ON resources (root_id, status);
+CREATE INDEX idx_resources_domain_type ON resources (domain, type);
+CREATE INDEX idx_resources_name ON resources (name);
+CREATE INDEX idx_resources_inode ON resources (root_id, inode_key);
+CREATE UNIQUE INDEX idx_resources_available_path ON resources (root_id, relative_path) WHERE status = 'disponivel';
+
+CREATE TABLE resource_overrides (
+  resource_id TEXT PRIMARY KEY REFERENCES resources(id),
+  domain TEXT,
+  authorized INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE discovery_runs (
+  id TEXT PRIMARY KEY,
+  root_id TEXT NOT NULL REFERENCES discovery_roots(id),
+  mode TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT NOT NULL,
+  dirs_visited INTEGER NOT NULL,
+  resources_seen INTEGER NOT NULL,
+  permission_errors INTEGER NOT NULL,
+  symlink_skips INTEGER NOT NULL,
+  inserted INTEGER NOT NULL,
+  updated INTEGER NOT NULL,
+  moved INTEGER NOT NULL,
+  renamed INTEGER NOT NULL,
+  restored INTEGER NOT NULL,
+  unavailable INTEGER NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  rss_bytes INTEGER NOT NULL,
+  error TEXT
+);
+
+CREATE INDEX idx_discovery_runs_root ON discovery_runs (root_id, finished_at);
+
+CREATE TABLE discovery_dir_cache (
+  root_id TEXT NOT NULL REFERENCES discovery_roots(id),
+  relative_path TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  observations_json TEXT NOT NULL,
+  PRIMARY KEY (root_id, relative_path)
+);
+`;
+
 export const MIGRATIONS = [
   { version: 1, sql: MIGRATION_V1 },
   { version: 2, sql: MIGRATION_V2 },
   { version: 3, sql: MIGRATION_V3 },
   { version: 4, sql: MIGRATION_V4 },
   { version: 5, sql: MIGRATION_V5 },
+  { version: 6, sql: MIGRATION_V6 },
 ] as const;

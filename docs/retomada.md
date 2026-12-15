@@ -16,6 +16,9 @@ Não há issue deste recorte. A branch `feature/observabilidade-grafana` sai de 
 
 [Seis diagramas de arquitetura](arquitetura/diagramas.md) distinguem componentes existentes e integrações planejadas. Mudança apenas documental.
 
+## Descoberta de recursos — 15/12/2026
+
+Na branch `feature/agent-discovery`, o catálogo do SSD passa a localizar projetos, agentes, skills e workspaces sem tratar o nome da pasta como identidade. A varredura fria leu 17.117 diretórios em 37,8 s. A seguinte, já sem `.Trash-1000`, não inseriu duplicata e marcou 20 recursos indisponíveis. O workspace configurado do Cursor IMEX não existe; o diretório com `.cursor` está em `IMEX/WEB/Outros/agent-code-review/ia-work`. Há 30 candidatos, nenhum autorizado. A CLI do Cursor está instalada e não autenticada. A skill `review-us-imex` não apareceu. A cópia do SQLite em `moah-data` preservou 2 registros e a origem em casa; contas e voz não foram copiadas. `npm test`: 290 testes. Guia: [operação](operacao/workspace-discovery.md). Não houve merge.
 
 ## Diálogo por voz — 14/12/2026
 

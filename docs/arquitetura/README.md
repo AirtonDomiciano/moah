@@ -9,5 +9,6 @@ Responsabilidade: divisão técnica, contratos e escolhas.
 - [Decisões](decisoes/README.md): contexto e motivos das escolhas.
 - [Avaliação do Pestinha](avaliacao-pestinha.md): referências, prioridades e limites de adoção.
 - [Tecnologias](tecnologias.md): o que foi escolhido e o que ainda está em avaliação.
+- [Descoberta de recursos](workspace-discovery.md): catálogo do SSD, identidade e limites.
 
 Consultar a decisão vigente antes de trocar tecnologia. Manter especialistas e memória separados por responsabilidade não exige carregar um modelo por agente.

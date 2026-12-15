@@ -6,6 +6,7 @@ import { AppError } from "../domain/errors.js";
 import { cursorReviewExecutor, cursorReviewProbe, inspectCursorReview } from "../infrastructure/review/cursor-review.js";
 import { resolveReviewSettings, type ReviewConfig } from "../infrastructure/config.js";
 import { one, rejectUnknown, type ParsedArgs } from "./parse-args.js";
+import { readCatalogDiagnosis } from "./discovery.js";
 import { printJson } from "./present.js";
 
 export async function handleReview(parsed: ParsedArgs, review: ReviewConfig, env: NodeJS.ProcessEnv): Promise<boolean> {
@@ -20,18 +21,33 @@ export async function handleReview(parsed: ParsedArgs, review: ReviewConfig, env
     }
     rejectUnknown(parsed.options, []);
     const context = await inspectCursorReview(settings, os.homedir());
+    const descoberta = readCatalogDiagnosis(env, {
+      configuredWorkspace: settings.workspace,
+      configuredExists: context.workspaceExiste,
+      cursorInstalled: context.comandoDisponivel,
+      cursorAuthenticated: context.autenticado,
+      skillOnCli: context.skillNaCli,
+      mcpOperational: context.mcps,
+    });
     const body = {
       executor: "cursor-agent",
       reviewReal: false,
       comando: settings.comando,
       workspace: settings.workspace,
       ...context,
+      descoberta,
     };
     if (parsed.json) {
       printJson(body);
       return true;
     }
     process.stdout.write(renderContext(body));
+    if (descoberta !== null) {
+      const paths = descoberta.workspaceDescoberto.map((candidate) => candidate.relativePath);
+      process.stdout.write(`workspaces-descobertos ${paths.length === 0 ? "nenhum" : paths.join(", ")}\n`);
+      process.stdout.write(`selecao ${descoberta.selecaoNecessaria ? "necessaria" : "nao"}\n`);
+      process.stdout.write("descoberta nao autoriza execucao\n");
+    }
     return true;
   }
   if (action !== "us") {
