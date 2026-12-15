@@ -1,5 +1,9 @@
 # Ponto de retomada do MOAH
 
+## Diagramas do ecossistema — 15/12/2026
+
+[Seis diagramas de arquitetura](arquitetura/diagramas.md) distinguem componentes existentes e integrações planejadas. Mudança apenas documental.
+
 ## Organização do código — 07/12/2026
 
 Reorganização sobre o novo commit `cae043a`: [mapa para localizar cada capacidade](arquitetura/estrutura/README.md), [ADR 0025](arquitetura/decisoes/0025-organizacao-modular-e-dependencias.md) e [evidências](../cursror-dev/execucoes/2026-12-07-005-arquitetura-modular.md). `application` agora agrupa conversa, voz, memória, ações, agenda, execução e avaliação. Adaptadores de armazenamento e áudio têm diretórios próprios; a montagem do provedor de voz fica em `bootstrap`. Comandos de uso não mudaram. `npm test` inclui controle de imports; 55 dependências legadas continuam explícitas. Typecheck passou; os 174 testes comportamentais tiveram o mesmo resultado da base neste ambiente: 167 passaram e 7 falharam. Os 3 novos testes arquiteturais passaram. Não houve validação de hardware. Próximo recorte: porta de memória para separar `work-log.ts` de SQLite, conforme o mapa.
