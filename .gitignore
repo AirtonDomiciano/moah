@@ -27,3 +27,6 @@ coverage/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Perfis de navegador: cookies e sessões privados.
+browser-profiles/

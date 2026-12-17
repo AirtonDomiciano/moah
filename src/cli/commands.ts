@@ -27,6 +27,7 @@ import { handleVoice } from "./voz.js";
 import { handleYogurt } from "./yogurt.js";
 import { handleReview } from "./review.js";
 import { handleDiscovery } from "./discovery.js";
+import { handleBrowser } from "./browser.js";
 import { many, one, parseArgs, rejectUnknown } from "./parse-args.js";
 import {
   printActions,
@@ -218,6 +219,10 @@ export async function execute(argv: string[]): Promise<void> {
   }
 
   if (await handleReview(parsed, config.review, process.env)) {
+    return;
+  }
+
+  if (await handleBrowser(parsed, dirs.dataDir, process.env)) {
     return;
   }
 

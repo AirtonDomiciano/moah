@@ -112,6 +112,10 @@ Uma ação com responsável e prazo usa `descricao ;; responsavel=Nome ;; prazo=
 - Em Node 22, `node:sqlite` ainda é experimental na documentação da linha. O aviso é suprimido na CLI.
 - Duas invocações simultâneas esperam um lock de até 5 segundos. Se o banco continuar ocupado, a segunda falha sem substituir o arquivo.
 
+## Navegador IMEX (Playwright)
+
+Capítulo experimental de leitura manual de work items, desabilitado por padrão. Não está integrado ao modelo nem à voz. Preparação e limitações: [Playwright IMEX](docs/operacao/playwright-imex.md).
+
 ## Observabilidade
 
 A medição local é opcional e não muda a fala. Sem `MOAH_OBSERVABILITY_ENABLED=true`, nada é exportado.

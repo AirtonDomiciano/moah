@@ -20,6 +20,7 @@ Organização aplicada em 07/12/2026, sobre `cae043a`. Decisão: [ADR 0025](../d
 | Consulta de reuniões no Yogurt | `src/application/yogurt/` | `read.ts`, `extract.ts`, `voice.ts` |
 | SQLite, locks, transações e backup | `src/infrastructure/storage/` | `database.ts`, `repository.ts`, `maintenance.ts` |
 | PipeWire, diagnóstico e ativação | `src/infrastructure/audio/` | `audio-hardware.ts`, `wake-command.ts` |
+| Navegador IMEX, leitura manual | `src/application/browser/`, `src/infrastructure/browser/` | `azure-read.ts`, `playwright-azure.ts`; CLI `browser.ts` |
 | Clientes de modelos | `src/infrastructure/llm/` | `create-provider.ts`, `openai-compatible.ts` |
 | Calendar e OAuth | `src/infrastructure/google/` | `calendar.ts`, `oauth.ts` |
 | Transporte para Cursor | `src/infrastructure/review/` | `cursor-review.ts`, `analysis-tasks.ts`, `analysis-worker.ts` |

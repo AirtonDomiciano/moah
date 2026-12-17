@@ -37,6 +37,7 @@ Comandos:
   moah voz lembrete --id <job> --resultado entregue|falha|proxima [--erro <texto>]
   moah voz avisos --dominio imex
   moah voz aviso --id <job> --resultado entregue|falha|descartado [--erro <texto>]
+  moah browser ajuda|autenticar|us <id> [--dominio imex] [--confirmar sim]
   moah review contexto
   moah review us <número> [--execucao rev_<uuid>] [--dominio imex]
   moah discovery scan|refresh|status|list|watch|doctor|classificar [--raiz <diretório>] [--dominio imex|aluai|pessoal|agentes|nao-classificado] [--tipo <tipo>] [--disponivel sim|nao|todos] [--nome <trecho>] [--id <id>]

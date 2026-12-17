@@ -29,6 +29,7 @@ Decisões de desenvolvimento do MOAH ficam nesta pasta; ideias e preferências c
 | [0023](0023-conversa-de-voz-continua.md) | Depois de MOAH a sessão continua; 30 s sem fala voltam ao nome | Aceita no teste automático; microfone em aberto |
 | [0024](0024-interpretacao-da-fala.md) | Fala incerta vira proposta; o modelo não executa | Aceita no teste automático; microfone em aberto |
 | [0026](0026-descoberta-de-recursos.md) | Catálogo local do SSD, sem caminho fixo e sem executar o que for encontrado | Aceita no teste automático e numa varredura real somente leitura |
+| [0027](0027-playwright-leitura-imex.md) | Playwright direto para leitura manual restrita de US | Implementação inicial; navegador e Azure pendentes |
 
 ## Processo
 

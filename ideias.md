@@ -342,3 +342,11 @@ Pedido explícito: fazer funcionar a conversa e priorizar a indisponibilidade. L
 Registrado em 14/12/2026 a pedido explícito de Airton. A responsabilidade pela interpretação, aprovação contextual e acompanhamento é do MOAH. A governança da análise permanece com o Cursor IMEX. A proposta técnica usa interpretação estruturada, uma fila privada e consultas de estado vinculadas à sessão.
 
 O recorte de texto foi implementado e validado com o Qwen local e serviços simulados. Continuam pendentes a prova com microfone e o ambiente corporativo autorizado. A retenção dos relatórios e a interrupção por voz durante a síntese dependem de decisão posterior. Consulte o [diagnóstico](docs/diagnosticos/voice-ultron-estabilizacao.md) e a [execução](cursror-dev/execucoes/2026-12-14-voz-dialogo.md).
+
+## MOAH-052 — Playwright para consulta de páginas
+
+- Data: 17/12/2026. Origem: pedido explícito de Airton para integrar Playwright no MOAH e consultar Azure. [Issue 21](https://github.com/AirtonDomiciano/moah/issues/21).
+- Responsabilidade: adaptador de navegador e controle de acesso; o MOAH não amplia permissões do Azure.
+- Estado: capítulo 1 implementado em branch, validação no navegador/conta real pendente. A opção técnica inicial é Playwright direto, não MCP genérico.
+- Aceite: autenticação manual em perfil dedicado; leitura de uma US identificada; nenhuma escrita, acesso a outro domínio ou execução de instruções recuperadas; resposta objetiva se não conseguir ler.
+- Próximos capítulos: validar Debian e Azure, MCP restrito, integração contextual/voz e consultas a boards/PRs. [ADR 0027](docs/arquitetura/decisoes/0027-playwright-leitura-imex.md), [guia](docs/operacao/playwright-imex.md).

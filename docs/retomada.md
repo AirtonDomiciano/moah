@@ -11,6 +11,10 @@ A `main` já reúne o catálogo do SSD, a observabilidade e o registro de estabi
 | [Agenda](operacao/dialogo-contextual.md) | Validar com uma conta conectada se a consulta preserva data e domínio entre turnos. |
 | [Grafana](operacao/observabilidade.md) | Verificar a correlação dos eventos de uma conversa real com a telemetria habilitada. |
 
+### Playwright — 17/12/2026
+
+Na branch `feature/browser-automation`, [issue 21](https://github.com/AirtonDomiciano/moah/issues/21): Playwright direto para leitura manual de uma US no navegador, com opt-in e perfil privado IMEX. Validação de autorização e captura simulada implementadas; login, Chromium real e Azure ainda não validados. [Guia](operacao/playwright-imex.md), [ADR 0027](arquitetura/decisoes/0027-playwright-leitura-imex.md), [relatório](../cursror-dev/execucoes/2026-12-17-browser-automation.md). Próximo: validar no Debian antes de integrar MCP restrito e voz.
+
 ## Navegação
 
 - [Arquitetura e catálogo](#arquitetura)
