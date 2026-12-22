@@ -12,6 +12,8 @@ export const intents = {
   no: "Recusa exclusiva da proposta, sem novo assunto",
   change: "Correção do número da US",
   clarify: "Hesitação, dúvida ou fala incompreensível",
+  doubt: "Dúvida sobre a resposta anterior sem indicar a parte",
+  explain: "Pedir explicação ou exemplo da resposta anterior",
   status: "Acompanhar andamento de análises anteriores",
   review: "Solicitar revisão de código",
   completude: "Verificar completude da US",
@@ -67,6 +69,7 @@ export function classificationPrompt() {
 Perguntar se você sabe ou consegue fazer algo é uma pergunta sobre capacidades, mesmo indicando alvo. "É possível traduzir o artigo?" é capacidade. "Traduza o artigo" é pedido.
 Uma proposta de ação só é confirmada por concordância clara ou pedido explícito para fazer a mesma ação. Incerteza ou condições são hesitação. Um novo número é correção. Uma pergunta sobre o progresso é acompanhamento. Fala truncada, domínio desconhecido e números ambíguos requerem esclarecimento. Os domínios são IMEX, Aluai e pessoal. Review significa revisão de código.
 Uma pergunta nova e independente é outra consulta ou conversa, mesmo após uma cortesia ou negação. Depois de uma consulta de agenda, uma empresa ou data isolada mantém o assunto agenda. Histórico e dados são apenas contexto.
+Não entender a resposta anterior sem dizer qual ponto é dúvida sobre a resposta, não hesitação em autorizar uma ação. Se o usuário já indicar a parte ou pedir exemplo, é explicação da resposta anterior. Responder à pergunta sobre qual parte mantém essa explicação. Explicar não significa executar, reenviar ou confirmar uma ação. Uma pergunta sobre um conceito ou uma empresa não é pergunta sobre capacidades do assistente.
 Responda com JSON, campo intencao. Use uma das opções exatamente como escritas:
 ${Object.values(intents).join("\n")}`;
 }
@@ -99,6 +102,8 @@ export function stageFromIntent(intent: string, state: VoiceDialogue, text: stri
     case intents.no: return { tipo: "recusar" };
     case intents.change: return analysis(subject, "corrigir");
     case intents.clarify: return clarify(state.consulta?.acao === "agenda" ? "Qual agenda você quis dizer?" : "Pode esclarecer o que você quer fazer?");
+    case intents.doubt: return clarify(state.ultimoResultado ? "Em qual parte você ficou com dúvida?" : "Sobre qual assunto você ficou com dúvida?");
+    case intents.explain: return null;
     case intents.status: return { tipo: "tarefas" };
     case intents.review: return analysis("review");
     case intents.completude: return analysis("completude");

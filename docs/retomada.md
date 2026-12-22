@@ -1,5 +1,11 @@
 # Ponto de retomada do MOAH
 
+## Voz — resposta direta e explicação gradual em 22/12/2026
+
+Refinamento solicitado por Airton após a fala real de indisponibilidade: [issue 24](https://github.com/AirtonDomiciano/moah/issues/24). O Cursor indisponível recebe fala curta e mantém os detalhes técnicos verificados no terminal/contexto. A classificação distingue dúvida sem parte indicada de pedido de explicação/exemplo; o runtime preserva proposta e contexto no caminho de explicação, sem executar ferramentas. [Registro](../cursror-dev/execucoes/2026-12-22-voz-resposta-direta.md).
+
+Node 22.24.0, provedor e serviços simulados: 8 testes novos e 140 focados passaram; typecheck, build e arquitetura passaram. Suíte completa: 341/347, com as mesmas 6 falhas da base `a92908a`. As asserções de impedimento dos testes do cenário 2 passaram a verificar detalhes no terminal; os bloqueios e efeitos continuam cobertos. Próxima prova no Qwen/JBL: capacidade → “não entendi” → ponto escolhido; API → exemplo. Qualidade da classificação real e explicação não foram medidas nesta rodada. Não conclui a voz nem os cenários pendentes de delegação.
+
 ## Voz — cenário 2 em 22/12/2026
 
 Após Airton confirmar 12/12 testes do cenário 1 no Debian, a [issue 23](https://github.com/AirtonDomiciano/moah/issues/23) alinha disponibilidade e enfileiramento. O diálogo reusa o `preflight` antes de criar cada tarefa; um bloqueio conhecido ou uma falha do probe impede fila e worker para esse alvo, com causa observável na fala. A checagem no worker continua ativa. Fila local passa a informar que o envio ainda não foi confirmado. Não há reenvio nem notificação automática. [Operação](operacao/review-imex.md) e [evidências](../cursror-dev/execucoes/2026-12-22-voz-cenario-2.md).

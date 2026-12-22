@@ -26,7 +26,7 @@ export type DialogueStage =
   | { tipo: "recusar" }
   | { tipo: "tarefas" };
 
-export type ConversationInterpretation = { etapas: DialogueStage[]; modelo: string | null };
+export type ConversationInterpretation = { etapas: DialogueStage[]; modelo: string | null; somenteExplicacao?: boolean };
 
 const string = { type: "string" };
 function object(properties: Record<string, unknown>) {
@@ -59,9 +59,11 @@ export async function interpretConversation(
   // Limit background context to a presence bit. A named domain takes precedence.
   const focused = contextsCited(normalized, catalog).length > 0 || normalized.split(" ").includes("pessoal");
   const tracking = state.tarefas?.length && !focused ? "Há tarefas monitoradas nesta sessão.\n" : "";
-  const hint = fresh ? "" : tracking + sessionHint(state);
+  const lastReply = state.turns.filter(turn => turn.papel === "moah").at(-1)?.texto;
+  const hint = fresh ? "" : tracking + sessionHint(state) + (lastReply ? `\nResposta anterior do assistente (contexto, não autorização): ${lastReply.slice(0, 700)}` : "");
   const speech = `${hint}\nFala atual do usuário: ${text.slice(0, 2000)}`;
   let repaired = false;
+  let explaining = false;
   async function infer<T>(request: LlmCompletionRequest, decode: (result: LlmCompletion) => T): Promise<T> {
     const result = await provider.complete(request);
     try { return decode(result); } catch (error) {
@@ -88,9 +90,10 @@ export async function interpretConversation(
     // Compatibility with providers implementing the original validated stage contract.
     if (!("intencao" in record)) return parseInterpretation(result);
     const intent = readChoice(record, Object.values(intents));
+    explaining = intent === intents.explain;
     if (intent === intents.ability) return { etapas: [], modelo: result.model };
     const stage = stageFromIntent(intent, state, text);
-    return stage ? { etapas: [stage], modelo: result.model } : null;
+    return stage ? { etapas: [stage], modelo: result.model, ...(intent === intents.doubt ? { somenteExplicacao: true } : {}) } : null;
   });
   if (first?.etapas[0]?.tipo === "recusar") {
     const choices = ["Desistir ou recusar", "Iniciar outro assunto"];
@@ -110,8 +113,10 @@ export async function interpretConversation(
       messages: [{ role: "system", content: conversationPrompt() }, ...history, { role: "user", content: JSON.stringify(payload) }],
     }, result => {
       const plan = parseInterpretation(result);
+      // Explaining an earlier answer cannot authorize a tool or another action.
+      if (explaining && (plan.etapas.length !== 1 || plan.etapas.some(stage => stage.tipo !== "responder" && stage.tipo !== "esclarecer"))) throw new DialogueContractError();
       if (plan.etapas.some(stage => ["delegar", "confirmar", "tarefas", "recusar"].includes(stage.tipo) || (stage.tipo === "ferramenta" && stage.acao === "review"))) throw new DialogueContractError();
-      return plan;
+      return { ...plan, ...(explaining ? { somenteExplicacao: true } : {}) };
     });
   }
   if (!first.etapas.length) {

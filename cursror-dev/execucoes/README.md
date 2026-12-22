@@ -4,6 +4,7 @@ Esta pasta preserva relatórios sanitizados de execução. Preparar um prompt n�
 
 | Relatório | Prompt | Estado |
 | --- | --- | --- |
+| [2026-12-22-voz-resposta-direta](2026-12-22-voz-resposta-direta.md) | Pedido explícito de Airton, issue 24 | Resposta curta e explicação sem ferramentas; 8 testes novos e 140 focados aprovados; Qwen/JBL pendentes |
 | [2026-12-22-voz-cenario-2](2026-12-22-voz-cenario-2.md) | Pedido explícito de Airton, issue 23 | Preflight antes da fila; 21 testes novos e 132 focados aprovados; prova real pendente |
 | [2026-12-22-voz-cenario-1](2026-12-22-voz-cenario-1.md) | Pedido explícito de Airton, issue 22 | Fallback após falha de interpretação bloqueado; 111 testes focados aprovados; prova no Qwen/JBL pendente |
 | [2026-10-28-001-prompt-00](2026-10-28-001-prompt-00.md) | 00, versão 1.0 | Concluída no recorte da CLI |

@@ -522,6 +522,13 @@ async function applyConversation(
   normalized: string,
   interpretation: ConversationInterpretation,
 ): Promise<DialogueOutcomePlan> {
+  if (interpretation.somenteExplicacao) {
+    const stage = interpretation.etapas[0];
+    if (interpretation.etapas.length !== 1 || !stage || (stage.tipo !== "responder" && stage.tipo !== "esclarecer")) throw new DialogueContractError();
+    session.esclarecimento = stage.tipo === "esclarecer" ? { pergunta: stage.texto, hipotese: stage.hipotese } : null;
+    // Explanation never consumes a proposal, repeats a tool, or changes domains.
+    return { decisao: stage.tipo === "esclarecer" ? "esclarecer" : "explicar", result: finish({ status: "ok", terminal: stage.texto, speak: stage.texto, tool: null }, pushTurn(session, text, null), "aberta") };
+  }
   if (!interpretation.etapas.some(stage => stage.tipo === "ferramenta" && stage.acao === "agenda") && !onlyStage(interpretation, "esclarecer")) session.consulta = null;
   session.proposta = null;
   const action = await applyDelegation(input, session, text, interpretation);

@@ -71,14 +71,14 @@ for (const blocker of blockers) {
     try {
       const capability = await h.turn("Você consegue fazer code review?", { tipo: "capacidades", acao: "review" });
       assert.equal(capability.status, "unavailable");
-      assert.match(capability.speak!, blocker.reason);
+      assert.match(capability.terminal, blocker.reason);
       await h.turn("A US 29728.", { tipo: "delegar", objetivo: "review", us: ["29728"], modo: "solicitar" });
       const proposal = h.state.delegacaoPendente!;
       assert.ok(proposal);
       const denied = await h.turn("Sim, somente para análise.", { tipo: "confirmar", propostaId: proposal.id });
       assert.equal(denied.status, "unavailable");
       assert.match(denied.speak!, /US 29728.*não foi enviada/i);
-      assert.match(denied.speak!, blocker.reason);
+      assert.match(denied.terminal, blocker.reason);
       assert.doesNotMatch(denied.speak!, /entrou na fila|aguardando.*Cursor/i);
       assert.equal(h.starts, 0);
       assert.equal(h.launches, 0);
@@ -96,7 +96,7 @@ for (const objetivo of ["review", "completude", "criterios", "tecnica"] as const
     try {
       const result = await h.turn("Analise a US 29728.", { tipo: "delegar", objetivo, us: ["29728"], modo: "solicitar" });
       assert.equal(result.status, "unavailable");
-      assert.match(result.speak!, /autenticado/i);
+      assert.match(result.terminal, /autenticado/i);
       assert.equal(h.starts, 0);
       assert.equal(h.launches, 0);
       assert.equal(h.sent.length, 0);
@@ -192,7 +192,7 @@ test("pedido offline explícito usa a mesma verificação antes de criar a taref
   try {
     const result = await executeDialogueTurn({ ...h.base, state: emptyDialogue(), provider: null, text: "Revisa a US 29728." });
     assert.equal(result.status, "unavailable");
-    assert.match(result.speak!, /workspace.*não existe/i);
+    assert.match(result.terminal, /workspace.*não existe/i);
     assert.equal(h.starts, 0);
     assert.equal(h.launches, 0);
     assert.equal(h.sent.length, 0);

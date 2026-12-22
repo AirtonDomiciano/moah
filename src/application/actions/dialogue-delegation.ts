@@ -15,8 +15,8 @@ const labels: Record<AnalysisObjective, string> = { review: "code review", compl
 export async function applyDelegation(input: Input, session: VoiceDialogue, text: string, interpretation: ConversationInterpretation) {
   const stage = interpretation.etapas[0];
   if (!stage || interpretation.etapas.length !== 1) return null;
-  const result = (speak: string, decisao: string, status: "ok" | "unavailable" | "ambiguous" = "ok", tool: string | null = null) => ({
-    decisao, result: finish({ status, terminal: speak, speak, tool }, pushTurn(session, text, null), "aberta"),
+  const result = (speak: string, decisao: string, status: "ok" | "unavailable" | "ambiguous" = "ok", tool: string | null = null, details?: string) => ({
+    decisao, result: finish({ status, terminal: details ? `${speak}\n${details}` : speak, speak, tool }, pushTurn(session, text, null), "aberta", details ? `${speak}\nDetalhes verificados: ${details}` : undefined),
   });
   if (stage.tipo === "capacidades") {
     session.delegacaoPendente = null;
@@ -31,12 +31,12 @@ export async function applyDelegation(input: Input, session: VoiceDialogue, text
     if (stage.acao === "imex") {
       return result(ready
         ? "Consigo solicitar análises de US ao Cursor da IMEX. O acesso a outras informações depende da autorização de cada fonte."
-        : `A integração de análise da IMEX não está pronta. ${blocker} As demais consultas dependem das fontes autorizadas.`, "capacidades", ready ? "ok" : "unavailable");
+        : `Ainda não consigo encaminhar análises ao Cursor IMEX. ${blocker!.speak}`, "capacidades", ready ? "ok" : "unavailable", null, blocker?.details);
     }
     const objetivo = stage.acao as AnalysisObjective;
     session.delegacaoAssunto = { objetivo, solicitado: false };
     session.assunto = objetivo;
-    return result(ready ? `Consigo encaminhar ${labels[objetivo]} ao Cursor da IMEX. Quais são os números das US?` : `A integração de análise com o Cursor da IMEX não está pronta para receber pedidos agora. ${blocker} Podemos preparar os números das US.`, "capacidades", ready ? "ok" : "unavailable");
+    return result(ready ? `Consigo encaminhar ${labels[objetivo]} ao Cursor da IMEX. Quais são os números das US?` : `Ainda não consigo encaminhar análises ao Cursor IMEX. ${blocker!.speak}`, "capacidades", ready ? "ok" : "unavailable", null, blocker?.details);
   }
   if (stage.tipo === "recusar") {
     session.delegacaoPendente = null; session.delegacaoAssunto = null; session.proposta = null; session.propostaGeral = null;
@@ -110,6 +110,7 @@ export async function dispatchAnalyses(input: Input, session: VoiceDialogue, ids
   session.us = ids.length === 1 ? ids[0]! : null;
   session.delegacaoAssunto = { objetivo, solicitado: true };
   const speeches: string[] = [];
+  const diagnostics: string[] = [];
   const evidence: string[] = [];
   let unavailable = false;
   for (const us of ids) {
@@ -129,7 +130,8 @@ export async function dispatchAnalyses(input: Input, session: VoiceDialogue, ids
       // again: availability can change after this probe or during a batch.
       const blocker = await reviewAvailability(input.review);
       if (blocker !== null) {
-        speeches.push(`A análise da US ${us} não foi enviada ao Cursor. ${blocker}`);
+        speeches.push(`A análise da US ${us} não foi enviada ao Cursor. ${blocker.speak}`);
+        diagnostics.push(`US ${us}: ${blocker.details}`);
         unavailable = true;
         continue;
       }
@@ -153,16 +155,17 @@ export async function dispatchAnalyses(input: Input, session: VoiceDialogue, ids
   }
   const speak = speeches.join(" ");
   const tool = objetivo === "review" ? "review_us" : `analisar_${objetivo}_us`;
-  return finish({ status: unavailable ? "unavailable" : "ok", terminal: [speak, ...evidence].join("\n"), speak, tool }, session, "aberta", "Pedido de análise tratado. Consulte as tarefas para obter o estado.");
+  return finish({ status: unavailable ? "unavailable" : "ok", terminal: [speak, ...diagnostics, ...evidence].join("\n"), speak, tool }, session, "aberta", diagnostics.length ? `${speak}\nDetalhes verificados: ${diagnostics.join(" ")}` : "Pedido de análise tratado. Consulte as tarefas para obter o estado.");
 }
 
 /** Only preflight's fixed messages cross to speech; probe exceptions stay private. */
-async function reviewAvailability(review: NonNullable<Input["review"]>): Promise<string | null> {
+async function reviewAvailability(review: NonNullable<Input["review"]>): Promise<{ speak: string; details: string } | null> {
   try {
     const blockers = preflight(await review.probe.inspect());
-    return blockers.length ? blockers.map(item => item.evidence).join(" ") : null;
+    return blockers.length ? { speak: "A integração precisa de ajustes.", details: blockers.map(item => item.evidence).join(" ") } : null;
   } catch {
-    return "Não consegui verificar a disponibilidade do Cursor da IMEX.";
+    const speak = "Não consegui verificar a disponibilidade do Cursor da IMEX.";
+    return { speak, details: speak };
   }
 }
 
