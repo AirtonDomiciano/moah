@@ -1,5 +1,11 @@
 # Ponto de retomada do MOAH
 
+## Voz — cenário 1 em 22/12/2026
+
+A [issue 22](https://github.com/AirtonDomiciano/moah/issues/22) corrige o despacho pelo fallback após interpretação inválida na `voice-ultron-for-moah`. Falha de contrato ou inferência encerra o turno com uma pergunta de nova tentativa, sem executar nem enfileirar análise; o contexto e a proposta continuam disponíveis. Um contrato rejeitado durante a aplicação também não volta ao parser offline. Relógio e despedida continuam locais. Evidências: [execução do cenário 1](../cursror-dev/execucoes/2026-12-22-voz-cenario-1.md).
+
+Validação com Node 22.24.0 e dependências simuladas: 111/111 testes focados; typecheck, build e 3 testes arquiteturais passaram. A suíte completa teve 312/318 aprovados, com as mesmas seis falhas presentes na base além da regressão agora corrigida. Qwen, JBL e integrações reais não foram exercitados nesta rodada. Próximo passo: Airton atualizar a branch e validar localmente; os cenários de disponibilidade, objetivo, complemento e acompanhamento permanecem pendentes. A voz completa não está concluída.
+
 ## Onde retomar em 15/12/2026
 
 A `main` já reúne o catálogo do SSD, a observabilidade e o registro de estabilização da voz. Os números de testes abaixo correspondem a cada etapa do desenvolvimento. A validação conjunta após o rebase continua pendente.

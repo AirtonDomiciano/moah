@@ -202,14 +202,13 @@ export async function executeDialogueTurn(input: {
         trace.categoria = contrato ? "contrato_invalido" : error instanceof LlmProviderError ? (error.httpStatus ? `${error.category}_${error.httpStatus}` : error.category) : "falha_inferencia";
         trace.codigoTransporte = error instanceof LlmProviderError ? error.transportCode ?? null : null;
         trace.etapa = contrato ? "contrato" : "inferencia";
-        session.propostaGeral = null;
-        // A failed model never authorizes a pending action through a fallback parser.
+        // A failed interpretation cannot authorize a new or pending action.
+        // The offline parser is only for turns without a configured provider;
+        // falling through here could dispatch an explicit review on model failure.
         trace.decisao = "degradado";
         session.falhaModelo = trace.categoria;
-        if (session.delegacaoPendente || session.proposta) {
-          const speak = degradationSpeech(trace.categoria);
-          return finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta");
-        }
+        const speak = degradationSpeech(trace.categoria);
+        return finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta");
       } finally {
         trace.interpretacaoMs = Date.now() - interpretationStarted;
       }
@@ -219,7 +218,7 @@ export async function executeDialogueTurn(input: {
         input.onInterpretation?.(structuredClone(interpretation.etapas));
         const executionStarted = Date.now();
         try {
-          const applied = await applyConversation(input, session, text, normalized, interpretation);
+          const applied = await applyConversation(input, cloneDialogue(session), text, normalized, interpretation);
           trace.execucaoMs = Date.now() - executionStarted;
           trace.origem = applied.origem ?? "modelo";
           trace.decisao = applied.decisao;
@@ -239,9 +238,12 @@ export async function executeDialogueTurn(input: {
             throw error;
           }
           trace.origem = "deterministico";
+          trace.decisao = "degradado";
           trace.categoria = "contrato_invalido";
           trace.etapa = "contrato";
-          session.propostaGeral = null;
+          session.falhaModelo = trace.categoria;
+          const speak = degradationSpeech(trace.categoria);
+          return finish({ status: "unavailable", terminal: speak, speak, tool: null }, pushTurn(session, text, null), "aberta");
         }
       }
     }
