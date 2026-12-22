@@ -342,3 +342,42 @@ Pedido explícito: fazer funcionar a conversa e priorizar a indisponibilidade. L
 Registrado em 14/12/2026 a pedido explícito de Airton. A responsabilidade pela interpretação, aprovação contextual e acompanhamento é do MOAH. A governança da análise permanece com o Cursor IMEX. A proposta técnica usa interpretação estruturada, uma fila privada e consultas de estado vinculadas à sessão.
 
 O recorte de texto foi implementado e validado com o Qwen local e serviços simulados. Continuam pendentes a prova com microfone e o ambiente corporativo autorizado. A retenção dos relatórios e a interrupção por voz durante a síntese dependem de decisão posterior. Consulte o [diagnóstico](docs/diagnosticos/voice-ultron-estabilizacao.md) e a [execução](cursror-dev/execucoes/2026-12-14-voz-dialogo.md).
+
+
+## Evolução após finalizar a voz — OpenJarvis e OpenUltron
+
+- **Data:** 22/12/2026.
+- **Origem:** pedido explícito de Airton para registrar o levantamento e retomá-lo somente depois de finalizar a voz por completo.
+- **Estado:** planejado; nenhuma capacidade nova implementada ou habilitada por este registro.
+- **Responsabilidade:** evolução de MOAH-006, MOAH-015, MOAH-023, MOAH-033, MOAH-039, MOAH-041, MOAH-049 e MOAH-050. MOAH interpreta, delega e acompanha; especialistas executam no próprio contexto. O Cursor IMEX mantém a governança e o acesso ao MCP corporativo.
+- **Dependência de início:** fechar a estabilização da voz na `voice-ultron-for-moah`, com evidências do Qwen e microfone real: ativação, pedido completo, continuidade, lote de US sem perdas, confirmação, tratamento de falhas e encerramento sem reativação indevida. Registrar pendências reais de conectores separadamente; não declarar voz concluída apenas pela suíte sintética.
+- **Decisão de Airton:** deixar esta evolução para depois da voz. A ordem abaixo e a forma de integração são propostas técnicas a revisar naquele momento.
+
+### Componentes candidatos e forma de reaproveitamento
+
+| Componente | Fonte examinada | Aplicação proposta |
+| --- | --- | --- |
+| Ciclo modelo → ferramenta → resultado → próximo passo | [OpenJarvis orchestrator.py](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/agents/orchestrator.py) | Adaptar o padrão ao núcleo TypeScript existente, com limite de etapas, proteção contra repetição e política antes da execução. |
+| Agendamento e histórico persistentes | [scheduler/store.py](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/scheduler/store.py) | Adaptar tabelas e contratos ao SQLite do MOAH; acrescentar deduplicação, retomada e tratamento de execução interrompida. |
+| Continuidade de agentes | [operative.py](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/agents/operative.py) | Recuperar estado e histórico entre execuções, sem depender da sessão de voz aberta. |
+| Memória automática em segundo plano | [memory/service.py](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/memory/service.py) | Avaliar extração de fatos e decisões com domínio, fonte, correção e esquecimento. A fila examinada é de melhor esforço e pode descartar entradas; não usá-la como fila durável de tarefas. |
+| Pesquisa em documentos | [Guia de memória](https://github.com/open-jarvis/OpenJarvis/blob/main/docs/user-guide/memory.md) | Começar avaliando SQLite/FTS5 com referências; busca semântica depende de necessidade medida. |
+| Ferramentas por agente | [tool_resolver.py](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/agents/tool_resolver.py) | Adaptar catálogo de capacidades; preservar isolamento pessoal/IMEX/Aluai e autorização de cada executor. |
+| Síntese local em português brasileiro | [kokoro_tts.py](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/speech/kokoro_tts.py) | Experimentar adaptador Python isolado; comparar com a saída efetiva do MOAH, qualidade, latência e consumo antes de trocar a voz. |
+| Identificação de locutor | [OpenUltron voice_id.py](https://github.com/codeWithNitish01/OpenUltron/blob/main/src/ultron/voice_id.py) | Avaliar perfil opcional e calibração no ambiente real; não confundir identificação de voz com autorização de ações. |
+
+### Limitações confirmadas no levantamento
+
+Os arquivos [agent_tools.py do OpenJarvis](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/tools/agent_tools.py) e [do OpenUltron](https://github.com/codeWithNitish01/OpenUltron/blob/main/src/ultron/tools/agent_tools.py) não entregam, sozinhos, a delegação real desejada: `agent_spawn` cadastra metadados em dicionário, `agent_send` publica evento e pode indicar entrega mesmo após falha de publicação, e `agent_kill` altera o estado registrado sem encerrar um processo nesse método. Usar como referência de interface, não como prova de execução ou cancelamento.
+
+A delegação do MOAH precisa vincular tarefa e executor reais, persistir identificadores e evidências, distinguir proposta/fila/envio/conclusão/falha e comprovar cancelamento. Exemplo futuro: pedir análise de duas US, encaminhar ambas ao Cursor IMEX, consultar sem duplicar, preservar falha parcial e avisar somente quando houver resultado confirmado.
+
+### Ordem proposta e aceite futuro
+
+1. **Delegação persistente e acompanhamento:** tarefa por alvo, executor identificado e estados verificáveis; reiniciar o MOAH e consultar sem reenviar tarefas já aceitas.
+2. **Aviso de conclusão:** notificação persistida e deduplicada, inclusive após encerrar a sessão de voz; respeitar falha parcial e não prometer aviso sem mecanismo ativo.
+3. **Experimento de TTS:** medir Kokoro em português brasileiro no PC de Airton, mantendo a saída atual disponível até aceite.
+4. **Memória e pesquisa:** recuperar decisões/documentos com fonte, corrigir/esquecer informações e demonstrar isolamento entre domínios.
+5. **Rotinas agendadas:** resumo diário e acompanhamento periódico com fontes autorizadas, fuso, pausa e histórico de execução; reaproveitar filas existentes antes de criar outra.
+
+**Integração pendente:** preservar o núcleo Node/TypeScript e Qwen local como proposta inicial; adaptar contratos e reaproveitar componentes Python isolados quando houver benefício comprovado. Não importar os dois frameworks inteiros por padrão. Antes de incorporar código, fixar os commits das fontes, revisar testes e dependências e preservar licenças/avisos aplicáveis. Ambos os repositórios examinados apresentam Apache 2.0 ([OpenJarvis](https://github.com/open-jarvis/OpenJarvis/blob/main/LICENSE), [OpenUltron](https://github.com/codeWithNitish01/OpenUltron/blob/main/LICENSE)); modelos e dependências precisam de revisão própria. Os links acima apontam para branches móveis e devem ser reconferidos na retomada.
