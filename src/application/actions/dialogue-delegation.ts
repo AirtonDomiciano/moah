@@ -26,17 +26,17 @@ export async function applyDelegation(input: Input, session: VoiceDialogue, text
     session.assunto = null;
     if (input.domain === "aluai") return result("Nesta sessão não tenho acesso ao executor da IMEX.", "capacidades", "unavailable");
     if (!input.review) return result("Posso encaminhar análises ao Cursor da IMEX, mas o executor não está configurado nesta chamada.", "capacidades", "unavailable");
-    let ready = false;
-    try { ready = preflight(await input.review.probe.inspect()).length === 0; } catch { /* No claim of availability without evidence. */ }
+    const blocker = await reviewAvailability(input.review);
+    const ready = blocker === null;
     if (stage.acao === "imex") {
       return result(ready
         ? "Consigo solicitar análises de US ao Cursor da IMEX. O acesso a outras informações depende da autorização de cada fonte."
-        : "A integração de análise da IMEX não está pronta. As demais consultas dependem das fontes autorizadas.", "capacidades", ready ? "ok" : "unavailable");
+        : `A integração de análise da IMEX não está pronta. ${blocker} As demais consultas dependem das fontes autorizadas.`, "capacidades", ready ? "ok" : "unavailable");
     }
     const objetivo = stage.acao as AnalysisObjective;
     session.delegacaoAssunto = { objetivo, solicitado: false };
     session.assunto = objetivo;
-    return result(ready ? `Consigo encaminhar ${labels[objetivo]} ao Cursor da IMEX. Quais são os números das US?` : "Tenho a integração de análise com o Cursor da IMEX, mas ela não está pronta para receber pedidos agora. Podemos preparar os números das US.", "capacidades", ready ? "ok" : "unavailable");
+    return result(ready ? `Consigo encaminhar ${labels[objetivo]} ao Cursor da IMEX. Quais são os números das US?` : `A integração de análise com o Cursor da IMEX não está pronta para receber pedidos agora. ${blocker} Podemos preparar os números das US.`, "capacidades", ready ? "ok" : "unavailable");
   }
   if (stage.tipo === "recusar") {
     session.delegacaoPendente = null; session.delegacaoAssunto = null; session.proposta = null; session.propostaGeral = null;
@@ -125,6 +125,14 @@ export async function dispatchAnalyses(input: Input, session: VoiceDialogue, ids
       continue;
     }
     if (input.tasks) {
+      // Check before creating a persistent task. The worker must still check
+      // again: availability can change after this probe or during a batch.
+      const blocker = await reviewAvailability(input.review);
+      if (blocker !== null) {
+        speeches.push(`A análise da US ${us} não foi enviada ao Cursor. ${blocker}`);
+        unavailable = true;
+        continue;
+      }
       const task = await input.tasks.start(us, objetivo);
       session.tarefas = [...(session.tarefas ?? []), { id: task.id, us, objetivo }].slice(-40);
       if (task.estado !== "falha" || task.enviado) session.acoes.push(key);
@@ -148,13 +156,30 @@ export async function dispatchAnalyses(input: Input, session: VoiceDialogue, ids
   return finish({ status: unavailable ? "unavailable" : "ok", terminal: [speak, ...evidence].join("\n"), speak, tool }, session, "aberta", "Pedido de análise tratado. Consulte as tarefas para obter o estado.");
 }
 
+/** Only preflight's fixed messages cross to speech; probe exceptions stay private. */
+async function reviewAvailability(review: NonNullable<Input["review"]>): Promise<string | null> {
+  try {
+    const blockers = preflight(await review.probe.inspect());
+    return blockers.length ? blockers.map(item => item.evidence).join(" ") : null;
+  } catch {
+    return "Não consegui verificar a disponibilidade do Cursor da IMEX.";
+  }
+}
+
 function taskSpeech(task: AnalysisTask): string {
   if (task.estado === "concluido") {
     const report = task.report;
     if (!report || !task.enviado || report.status !== "concluido" || report.execucao !== task.id || String(report.us) !== task.us || report.dominio !== "imex" || report.escopo !== "analise") return "Não consegui validar o resultado dessa análise.";
     return `US ${task.us}. ${report.resumo.slice(0, 400)}`;
   }
-  if (task.estado === "falha") return `US ${task.us}. ${task.enviado ? "Não consegui confirmar o resultado" : "A análise não foi enviada ao Cursor"}.`;
+  if (task.estado === "falha") {
+    if (task.enviado) return `US ${task.us}. Não consegui confirmar o resultado.`;
+    const reason = task.report?.status === "autenticacao" ? " Não foi possível confirmar a autenticação do Cursor Agent."
+      : task.report?.status === "indisponivel" ? " A integração do Cursor está indisponível." : "";
+    return `US ${task.us}. A análise não foi enviada ao Cursor.${reason}`;
+  }
   if (task.estado === "interrompido") return `O acompanhamento da US ${task.us} foi interrompido. Não reenviei a execução.`;
-  return `A análise da US ${task.us} entrou na fila local. Ainda estou aguardando o resultado do Cursor.`;
+  return task.enviado
+    ? `A análise da US ${task.us} foi enviada ao Cursor. Ainda estou aguardando o resultado.`
+    : `A análise da US ${task.us} entrou na fila local. O envio ao Cursor ainda não foi confirmado.`;
 }

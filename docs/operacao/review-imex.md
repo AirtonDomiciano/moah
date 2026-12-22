@@ -2,6 +2,12 @@
 
 A CLI pede uma análise ao Cursor Agent e devolve o JSON. Ela não publica comentário, altera voto ou modifica código. O diálogo pessoal e o da IMEX podem encaminhar um pedido inequívoco. Uma pergunta sobre capacidade consulta disponibilidade. Corrigir a proposta exige outra confirmação. A sessão contínua registra tarefas locais e consulta o estado sob demanda. Consulte a [validação com executor simulado](../diagnosticos/voice-ultron-estabilizacao.md).
 
+## Disponibilidade e fila na voz — 22/12/2026
+
+O diálogo usa o mesmo `preflight` da consulta de capacidade antes de criar cada tarefa na fila. Sem autenticação confirmada, workspace, comando, MCP ou skill exigidos, informa o impedimento observado e que a US não foi enviada. Não cria arquivo de tarefa nem inicia worker para esse alvo. Falha ao inspecionar o contexto também bloqueia o enfileiramento, sem expor a exceção privada. Recuperar a integração não reenvia pedidos automaticamente: um novo pedido explícito segue o fluxo de autorização existente.
+
+A fila local não comprova envio ao Cursor. Enquanto `enviado` é falso, a fala informa que o envio ainda não foi confirmado. O worker mantém sua própria verificação, pois a disponibilidade pode mudar depois da checagem inicial. Se houver falha, a consulta de estado informa o resultado registrado, sem reenviar. Num lote parcialmente aceito, cada US mantém seu próprio estado. Não há aviso automático de conclusão nesta entrega. Evidências: [cenário 2, issue 23](../../cursror-dev/execucoes/2026-12-22-voz-cenario-2.md).
+
 O workspace e o restante da configuração privada ficam em `~/.config/moah/config.json`, fora do Git:
 
 ```json

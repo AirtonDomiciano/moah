@@ -1,5 +1,11 @@
 # Ponto de retomada do MOAH
 
+## Voz — cenário 2 em 22/12/2026
+
+Após Airton confirmar 12/12 testes do cenário 1 no Debian, a [issue 23](https://github.com/AirtonDomiciano/moah/issues/23) alinha disponibilidade e enfileiramento. O diálogo reusa o `preflight` antes de criar cada tarefa; um bloqueio conhecido ou uma falha do probe impede fila e worker para esse alvo, com causa observável na fala. A checagem no worker continua ativa. Fila local passa a informar que o envio ainda não foi confirmado. Não há reenvio nem notificação automática. [Operação](operacao/review-imex.md) e [evidências](../cursror-dev/execucoes/2026-12-22-voz-cenario-2.md).
+
+Node 22.24.0, serviços simulados: 21/21 testes novos e 132/132 focados passaram, incluindo os do cenário 1; typecheck, build e 3 testes arquiteturais passaram. Suíte completa: 333/339 aprovados, com as mesmas seis falhas da base `65dcc86` (312/318). Validação de disponibilidade e fala no Debian/Qwen/JBL fica com Airton. Objetivo ambíguo, confirmação com complemento, continuidade geral e acompanhamento continuam pendentes; o processo de voz não está concluído.
+
 ## Voz — cenário 1 em 22/12/2026
 
 A [issue 22](https://github.com/AirtonDomiciano/moah/issues/22) corrige o despacho pelo fallback após interpretação inválida na `voice-ultron-for-moah`. Falha de contrato ou inferência encerra o turno com uma pergunta de nova tentativa, sem executar nem enfileirar análise; o contexto e a proposta continuam disponíveis. Um contrato rejeitado durante a aplicação também não volta ao parser offline. Relógio e despedida continuam locais. Evidências: [execução do cenário 1](../cursror-dev/execucoes/2026-12-22-voz-cenario-1.md).
